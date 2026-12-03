@@ -5615,7 +5615,7 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
       </header>
       <section class="aa-card aa-controller-records-card"><header class="aa-controller-section-heading"><div><span class="aa-controller-overline">AGENDA DO DIA</span><h2>Atendimentos para acompanhar</h2><p>Atualize o status e, quando necessário, ajuste a observação do atendimento.</p></div><span class="aa-controller-pending-hint">Ordem: horário e nome (A–Z)</span></header>
         ${filterControls}
-        ${canDeleteRecords&&controllerPageRecords.length?`<div class="aa-controller-record-bulk-actions"><label class="aa-controller-record-select-all"><input type="checkbox" ${allRecordsSelected?'checked':''} onchange="aaControllerSelectAllRecords(this.checked)" aria-label="Selecionar todos os horários exibidos"><span>Selecionar horários exibidos</span></label><span>${selectedRecordCount} selecionado(s) no total</span>${canTransferRecords?`<div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:1 1 360px;flex-wrap:wrap"><select id="aa-controller-record-transfer-target" aria-label="Colaborador que receberá os atendimentos" style="flex:1 1 220px;min-width:220px;max-width:100%;min-height:38px;padding:7px 10px;border:1px solid #D8E0EA;border-radius:9px;background:#fff;color:#344760" ${transferTargetPages.length?'':'disabled'}><option value="">${transferTargetPages.length?'Transferir para colaborador…':'Nenhum outro colaborador disponível'}</option>${transferTargetOptions}</select><button type="button" class="aa-btn aa-btn-primary aa-btn-sm" onclick="aaControllerTransferSelectedRecords()" ${selectedRecordCount&&transferTargetPages.length?'':'disabled'}>Transferir selecionados${selectedRecordCount?' ('+selectedRecordCount+')':''}</button></div>`:''}<button type="button" class="aa-btn aa-btn-danger aa-btn-sm" onclick="aaControllerDeleteSelectedRecords()" ${selectedRecordCount?'':'disabled'}>Excluir horários selecionados${selectedRecordCount?' ('+selectedRecordCount+')':''}</button></div>`:''}
+        ${canDeleteRecords&&controllerPageRecords.length?`<div class="aa-controller-record-bulk-actions"><label class="aa-controller-record-select-all"><input type="checkbox" ${allRecordsSelected?'checked':''} onchange="aaControllerSelectAllRecords(this.checked)" aria-label="Selecionar todos os horários exibidos"><span>Selecionar horários exibidos</span></label><span>${selectedRecordCount} selecionado(s) no total</span>${canTransferRecords?`<div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:1 1 360px;flex-wrap:wrap"><div style="display:flex;flex:1 1 100%;align-items:center;gap:8px;flex-wrap:wrap"><select id="aa-controller-record-transfer-target" aria-label="Colaborador que receberá os atendimentos" style="flex:1 1 220px;min-width:220px;max-width:100%;min-height:38px;padding:7px 10px;border:1px solid #D8E0EA;border-radius:9px;background:#fff;color:#344760" ${transferTargetPages.length?'':'disabled'}><option value="">${transferTargetPages.length?'Transferir para colaborador…':'Nenhum outro colaborador disponível'}</option>${transferTargetOptions}</select><button type="button" class="aa-btn aa-btn-primary aa-btn-sm" onclick="aaControllerTransferSelectedRecords()" ${selectedRecordCount&&transferTargetPages.length?'':'disabled'}>Transferir para um colaborador${selectedRecordCount?' ('+selectedRecordCount+')':''}</button></div><div style="display:flex;flex:1 1 100%;align-items:center;gap:8px;flex-wrap:wrap"><label for="aa-controller-record-transfer-targets" style="flex:1 1 260px;min-width:240px;margin:0;font-size:12px;font-weight:700;color:#344760">Distribuir igualmente entre colaboradores</label><select id="aa-controller-record-transfer-targets" aria-label="Selecione vários colaboradores para distribuir os atendimentos igualmente" multiple size="4" style="flex:1 1 100%;min-width:240px;max-width:100%;min-height:92px;padding:7px 10px;border:1px solid #D8E0EA;border-radius:9px;background:#fff;color:#344760" ${transferTargetPages.length?'':'disabled'}>${transferTargetOptions}</select><small style="flex:1 1 100%;color:#64748B">Selecione dois ou mais colaboradores. Se houver sobra, os primeiros da lista recebem um horário a mais.</small><button type="button" class="aa-btn aa-btn-primary aa-btn-sm" onclick="aaControllerDistributeSelectedRecordsEvenly()" ${selectedRecordCount&&transferTargetPages.length>1?'':'disabled'}>Distribuir horários igualmente${selectedRecordCount?' ('+selectedRecordCount+')':''}</button></div></div>`:''}<button type="button" class="aa-btn aa-btn-danger aa-btn-sm" onclick="aaControllerDeleteSelectedRecords()" ${selectedRecordCount?'':'disabled'}>Excluir horários selecionados${selectedRecordCount?' ('+selectedRecordCount+')':''}</button></div>`:''}
         ${rows?`<div class="aa-table-scroll aa-controller-record-scroll"><table class="aa-compact-table aa-controller-record-table"><thead><tr>${canDeleteRecords?`<th scope="col"><input type="checkbox" ${allRecordsSelected?'checked':''} onchange="aaControllerSelectAllRecords(this.checked)" aria-label="Selecionar todos os horários exibidos"></th>`:''}<th>Profissional</th><th>Ver histórico</th><th>Operação</th><th>Hora</th><th>Status da planilha</th><th>Status atual</th><th>Última alteração</th><th>Observação</th><th>Ação</th></tr></thead><tbody>${rows}</tbody></table></div>`:emptyState}
       </section>
     </section>`;
@@ -5709,6 +5709,48 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
       else if(typeof aaToast==='function')aaToast(moved.length+' atendimento(s) transferido(s) para '+targetPage.nome+'.','success');
     }catch(error){alert('Não foi possível transferir os atendimentos: '+(error?.message||''));console.error('Erro ao transferir atendimentos no Controller:',error);}
     finally{controllerBulkDeletingRecords=false;}
+  };
+  window.aaControllerDistributeSelectedRecordsEvenly=async function(){
+    if(!controllerAllowed()||!controllerLeadershipAdminAllowed()||!controllerCan('controller_registros_excluir')||!controllerCan('controller_subpaginas_gerenciar')||!controllerCan('controller_status_atual_editar')){alert('Somente Administrador e Administrador geral podem distribuir atendimentos.');return;}
+    if(controllerBulkDeletingRecords)return;
+    const selected=controllerPageRecords.filter(record=>controllerSelectedRecordIds.has(String(record.id)));
+    if(!selected.length){alert('Selecione ao menos um atendimento para distribuir.');return;}
+    const targetSelect=document.getElementById('aa-controller-record-transfer-targets');
+    const targetIds=[...new Set(Array.from(targetSelect?.selectedOptions||[]).map(option=>String(option.value)))];
+    const targets=controllerSortPages(targetIds.map(id=>controllerPages.find(item=>String(item.id)===id&&!item.arquivada&&String(item.id)!==String(controllerActivePageId))).filter(Boolean));
+    if(targets.length<2){alert('Selecione pelo menos dois colaboradores diferentes do atual.');return;}
+    const sourcePage=controllerPages.find(item=>String(item.id)===String(controllerActivePageId));
+    const assignments=targets.map(target=>({target,records:[]}));
+    selected.forEach((record,index)=>assignments[index%assignments.length].records.push(record));
+    const summary=assignments.map(item=>'• '+item.target.nome+': '+item.records.length+' horário(s)').join('\n');
+    const preview=selected.slice(0,8).map(record=>'• '+record.profissional+' às '+String(record.hora_atendimento||'').slice(0,5)).join('\n');
+    if(!confirm('Distribuir igualmente '+selected.length+' atendimento(s) de '+(sourcePage?.nome||'esta área')+' entre '+targets.length+' colaboradores em '+controllerRenderDayDate(controllerSelectedDay)+'?\n\n'+summary+'\n\nHorários selecionados:\n'+preview+(selected.length>8?'\n• e mais '+(selected.length-8)+' atendimento(s)':'')+'\n\nOs destinos recebem quantidades iguais; se houver sobra, ela será distribuída entre os primeiros colaboradores em ordem alfabética. Data, horário, status e observação serão preservados.'))return;
+    controllerBulkDeletingRecords=true;
+    let moved=[];const failures=[];
+    try{
+      for(const assignment of assignments){
+        const ids=assignment.records.map(record=>String(record.id));
+        if(!ids.length)continue;
+        try{
+          const result=await controllerDb.from('controller_page_records').update({page_id:String(assignment.target.id),operador:String(assignment.target.nome||''),atualizado_em:new Date().toISOString()}).in('id',ids).eq('page_id',String(controllerActivePageId)).eq('data_atendimento',controllerSelectedDay).select('id');
+          if(result.error)throw result.error;
+          const movedIds=new Set((result.data||[]).map(row=>String(row.id)));
+          moved=moved.concat(assignment.records.filter(record=>movedIds.has(String(record.id))).map(record=>({record,target:assignment.target})));
+          if(movedIds.size<ids.length)failures.push(assignment.target.nome+': '+(ids.length-movedIds.size)+' não confirmado(s)');
+        }catch(error){failures.push(assignment.target.nome+': '+(error?.message||'falha na atualização'));}
+      }
+      if(moved.length){
+        const details='Distribuídos '+moved.length+' atendimento(s) no dia '+controllerRenderDayDate(controllerSelectedDay)+': '+assignments.map(item=>item.target.nome+' ('+moved.filter(entry=>String(entry.target.id)===String(item.target.id)).length+')').join('; ');
+        try{await controllerAudit('Distribuição equilibrada de atendimentos',(sourcePage?.nome||controllerActivePageId)+' → '+targets.map(target=>target.nome).join(', '),details,sourcePage?.nome||'',targets.map(target=>target.nome).join(', '));}catch(auditError){console.warn('Não foi possível registrar a auditoria da distribuição.',auditError);}
+        moved.forEach(entry=>controllerSelectedRecordIds.delete(String(entry.record.id)));
+      }
+      await loadControllerPageRecords(controllerActivePageId,controllerSelectedDay);renderControllerPageDetail();
+      if(failures.length||moved.length<selected.length)alert('Distribuição parcial: '+moved.length+' de '+selected.length+' horários foram transferidos.'+(failures.length?'\n\nConfira: '+failures.join('\n'):'')+'\nAtualize a tela e confira os responsáveis antes de tentar novamente.');
+      else if(typeof aaToast==='function')aaToast(moved.length+' horário(s) distribuído(s) igualmente entre '+targets.length+' colaboradores.','success');
+    }catch(error){
+      try{await loadControllerPageRecords(controllerActivePageId,controllerSelectedDay);renderControllerPageDetail();}catch(refreshError){console.warn('Falha ao atualizar a lista após a distribuição.',refreshError);}
+      alert('Não foi possível concluir a distribuição. Confira os responsáveis dos horários antes de tentar novamente: '+(error?.message||''));console.error('Erro ao distribuir atendimentos em lote no Controller:',error);
+    }finally{controllerBulkDeletingRecords=false;}
   };
   window.aaControllerDeleteSelectedRecords=async function(){
     if(!controllerAllowed()||!controllerCan('controller_registros_excluir')){alert('Você não tem permissão para excluir atendimentos.');return;}
