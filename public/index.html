@@ -5441,6 +5441,7 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
   let controllerActivePageId='';
   let controllerView='subpaginas';
   let controllerPageRecords=[];
+  let controllerPageRecordsLastUpdated='';
   const controllerSelectedRecordIds=new Set();
   const controllerSelectedDistributionTargetIds=new Set();
   let controllerBulkDeletingRecords=false;
@@ -5449,6 +5450,7 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
   let controllerRecordStatusFilter='';
   let controllerRecordNameSearch='';
   let controllerFollowupRefreshTimer=null;
+  let controllerFollowupRefreshing=false;
   let controllerDashboardRecords=[];
   function controllerLocalDateInputValue(date){date=date||new Date();return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');}
   const controllerDashboardInitialDate=controllerLocalDateInputValue(new Date());
@@ -5504,7 +5506,7 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
     }
     return controllerEnabledStatuses;
   }
-  async function loadControllerPageRecords(pageId,day){controllerSelectedDay=day||controllerSelectedDay||controllerToday();const result=await controllerDb.from('controller_page_records').select('id,page_id,operador,profissional,operacao_key,data_atendimento,hora_atendimento,status,status_original,observacao,criado_em,atualizado_em,atualizado_por').eq('page_id',String(pageId)).eq('data_atendimento',controllerSelectedDay).order('hora_atendimento',{ascending:true});if(result.error)throw result.error;controllerPageRecords=result.data||[];return controllerPageRecords;}
+  async function loadControllerPageRecords(pageId,day){controllerSelectedDay=day||controllerSelectedDay||controllerToday();const result=await controllerDb.from('controller_page_records').select('id,page_id,operador,profissional,operacao_key,data_atendimento,hora_atendimento,status,status_original,observacao,criado_em,atualizado_em,atualizado_por').eq('page_id',String(pageId)).eq('data_atendimento',controllerSelectedDay).order('hora_atendimento',{ascending:true});if(result.error)throw result.error;controllerPageRecords=result.data||[];controllerPageRecordsLastUpdated=new Date().toISOString();return controllerPageRecords;}
   function controllerCanApplyAdminOnlyStatus(){const profile=typeof rhCurrentProfile!=='undefined'?rhCurrentProfile:null,raw=String(profile?.perfil||profile?.perfilNome||profile?.role||profile?.tipoPerfil||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,''),role=typeof normalizePerfil==='function'?normalizePerfil(profile&&profile.perfil):raw;return ['administrador','administrador_geral'].includes(role)||['administrador','admin','adm','administradorgeral','admgeneral','admgeral'].includes(raw)||(typeof window.__aaIsLeadershipAdmin==='function'&&window.__aaIsLeadershipAdmin()===true);}
   function controllerStatusOptions(selected){
     const current=String(selected||'pendente');
@@ -5560,17 +5562,28 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
     }
     return null;
   }
-    function controllerStopFollowupRefresh(){if(controllerFollowupRefreshTimer){clearInterval(controllerFollowupRefreshTimer);controllerFollowupRefreshTimer=null;}}
+  function controllerStopFollowupRefresh(){if(controllerFollowupRefreshTimer){clearInterval(controllerFollowupRefreshTimer);controllerFollowupRefreshTimer=null;}}
+  async function controllerRefreshFollowupRecords(){
+    if(!controllerActivePageId||controllerView!=='subpaginas'||controllerFollowupRefreshing||document.visibilityState!=='visible')return;
+    const out=document.getElementById('aa-controller-view-subpaginas');
+    const focusedNote=out&&out.contains(document.activeElement)&&document.activeElement.matches('textarea.aa-controller-note-input')?{id:document.activeElement.id,value:document.activeElement.value,start:document.activeElement.selectionStart,end:document.activeElement.selectionEnd}:null;
+    controllerFollowupRefreshing=true;
+    try{
+      const pageResult=await controllerDb.from('controller_subpages').select('responsavel_auth_id').eq('id',String(controllerActivePageId)).maybeSingle();
+      if(!pageResult.error){const activePage=controllerPages.find(item=>String(item.id)===String(controllerActivePageId));if(activePage)activePage.responsavelAuthId=String(pageResult.data?.responsavel_auth_id||'');}
+      await loadControllerPageRecords(controllerActivePageId,controllerSelectedDay);
+      if(controllerView!=='subpaginas'||!controllerActivePageId)return;
+      renderControllerPageDetail();
+      if(focusedNote){const input=document.getElementById(focusedNote.id);if(input){input.value=focusedNote.value;input.focus({preventScroll:true});if(Number.isInteger(focusedNote.start)&&Number.isInteger(focusedNote.end))input.setSelectionRange(focusedNote.start,focusedNote.end);}}
+    }catch(error){console.warn('Não foi possível atualizar os acompanhamentos automaticamente.',error);}
+    finally{controllerFollowupRefreshing=false;}
+  }
   function controllerStartFollowupRefresh(){
     controllerStopFollowupRefresh();
-    if(controllerSelectedDay!==controllerLocalDateInputValue(new Date()))return;
-    controllerFollowupRefreshTimer=setInterval(async()=>{
-      if(!controllerActivePageId||controllerView!=='subpaginas'||controllerSelectedDay!==controllerLocalDateInputValue(new Date())){controllerStopFollowupRefresh();return;}
-      const out=document.getElementById('aa-controller-view-subpaginas');
-      if(document.visibilityState!=='visible'||(out&&out.contains(document.activeElement)))return;
-      try{const pageResult=await controllerDb.from('controller_subpages').select('responsavel_auth_id').eq('id',String(controllerActivePageId)).maybeSingle();if(!pageResult.error){const activePage=controllerPages.find(item=>String(item.id)===String(controllerActivePageId));if(activePage)activePage.responsavelAuthId=String(pageResult.data?.responsavel_auth_id||'');}await loadControllerPageRecords(controllerActivePageId,controllerSelectedDay);renderControllerPageDetail();}catch(error){console.warn('Não foi possível atualizar os atendimentos em tempo real.',error);}
-    },15000);
+    if(!controllerActivePageId||controllerView!=='subpaginas')return;
+    controllerFollowupRefreshTimer=setInterval(controllerRefreshFollowupRecords,5*60*1000);
   }
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')controllerRefreshFollowupRecords();});
   window.aaControllerGoToFollowupRecord=function(recordId){
     controllerRecordHourFilter='';controllerRecordStatusFilter='';controllerRecordNameSearch='';renderControllerPageDetail();
     setTimeout(()=>{const out=document.getElementById('aa-controller-view-subpaginas'),row=out&&[...out.querySelectorAll('[data-controller-record-id]')].find(element=>element.dataset.controllerRecordId===String(recordId));row?.scrollIntoView({behavior:'smooth',block:'center'});},0);
@@ -5582,7 +5595,7 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
   }
   function renderControllerPageDetail(){
     const out=document.getElementById('aa-controller-view-subpaginas'),page=controllerPages.find(item=>String(item.id)===String(controllerActivePageId));if(!out||!page)return;
-    const canEdit=controllerCan('controller_status_atual_editar'),canDeleteRecords=controllerCan('controller_registros_excluir');
+    const canEdit=controllerCan('controller_status_atual_editar'),canDeleteRecords=controllerCan('controller_registros_excluir'),lastRecordsUpdated=controllerPageRecordsLastUpdated?new Date(controllerPageRecordsLastUpdated).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'aguardando atualização';
     const canTransferRecords=canDeleteRecords&&controllerLeadershipAdminAllowed()&&controllerCan('controller_subpaginas_gerenciar')&&canEdit;
     const transferTargetPages=canTransferRecords?controllerPages.filter(item=>!item.arquivada&&String(item.id)!==String(controllerActivePageId)):[];
     const transferTargetOptions=transferTargetPages.map(item=>'<option value="'+controllerPageText(item.id)+'">'+controllerPageText(item.nome)+'</option>').join('');
@@ -5615,7 +5628,7 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
         <div class="aa-controller-detail-title"><button type="button" class="aa-btn aa-btn-ghost aa-btn-sm" onclick="aaControllerBackToPages()">← Voltar aos colaboradores</button><div><span class="aa-controller-overline">ACOMPANHAMENTO DO COLABORADOR</span><h2>${controllerPageText(page.nome)}</h2><p>Atendimentos de ${controllerRenderDayDate(controllerSelectedDay)}. A lista é organizada por horário e nome.</p></div></div>
         <div class="aa-controller-detail-controls"><span class="aa-controller-count-pill">${controllerPageRecords.length} atendimento(s)</span><div class="aa-field"><label for="aa-controller-consult-day">Consultar outro dia</label><input id="aa-controller-consult-day" type="date" value="${controllerPageText(controllerSelectedDay)}" onchange="aaControllerChangeDay(this.value)"></div><button type="button" class="aa-btn aa-btn-secondary aa-btn-sm" onclick="aaControllerOpenDayHistory()">Todos os acompanhamentos do dia</button></div>
       </header>
-      <section class="aa-card aa-controller-records-card"><header class="aa-controller-section-heading"><div><span class="aa-controller-overline">AGENDA DO DIA</span><h2>Atendimentos para acompanhar</h2><p>Atualize o status e, quando necessário, ajuste a observação do atendimento.</p></div><span class="aa-controller-pending-hint">Ordem: horário e nome (A–Z)</span></header>
+      <section class="aa-card aa-controller-records-card"><header class="aa-controller-section-heading"><div><span class="aa-controller-overline">AGENDA DO DIA</span><h2>Atendimentos para acompanhar</h2><p>Atualize o status e, quando necessário, ajuste a observação do atendimento.</p><small class="aa-controller-auto-refresh">Atualização automática a cada 5 minutos · Última atualização: ${controllerPageText(lastRecordsUpdated)}</small></div><span class="aa-controller-pending-hint">Ordem: horário e nome (A–Z)</span></header>
         ${filterControls}
         ${canDeleteRecords&&controllerPageRecords.length?`<div class="aa-controller-record-bulk-actions"><label class="aa-controller-record-select-all"><input type="checkbox" ${allRecordsSelected?'checked':''} onchange="aaControllerSelectAllRecords(this.checked)" aria-label="Selecionar todos os horários exibidos"><span>Selecionar horários exibidos</span></label><span>${selectedRecordCount} selecionado(s) no total</span>${canTransferRecords?`<div style="display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:1 1 360px;flex-wrap:wrap"><div style="display:flex;flex:1 1 100%;align-items:center;gap:8px;flex-wrap:wrap"><select id="aa-controller-record-transfer-target" aria-label="Colaborador que receberá os atendimentos" style="flex:1 1 220px;min-width:220px;max-width:100%;min-height:38px;padding:7px 10px;border:1px solid #D8E0EA;border-radius:9px;background:#fff;color:#344760" ${transferTargetPages.length?'':'disabled'}><option value="">${transferTargetPages.length?'Transferir para colaborador…':'Nenhum outro colaborador disponível'}</option>${transferTargetOptions}</select><button type="button" class="aa-btn aa-btn-primary aa-btn-sm" onclick="aaControllerTransferSelectedRecords()" ${selectedRecordCount&&transferTargetPages.length?'':'disabled'}>Transferir para um colaborador${selectedRecordCount?' ('+selectedRecordCount+')':''}</button></div><div style="display:flex;flex:1 1 100%;align-items:center;gap:8px;flex-wrap:wrap"><strong id="aa-controller-record-transfer-targets-label" style="flex:1 1 260px;min-width:240px;margin:0;font-size:12px;color:#344760">Marque quem vai receber (1 ou mais colaboradores)</strong><div id="aa-controller-record-transfer-targets" role="group" aria-labelledby="aa-controller-record-transfer-targets-label" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:7px;flex:1 1 100%;max-height:220px;overflow:auto;padding:9px;border:1px solid #D8E0EA;border-radius:9px;background:#F8FAFC">${transferTargetCheckboxes||'<span style="color:#64748B;font-size:12px">Nenhum outro colaborador disponível.</span>'}</div><small style="flex:1 1 100%;color:#64748B">Somente as pessoas marcadas receberão os horários. Se houver sobra, os primeiros nomes em ordem alfabética recebem um a mais.</small><button id="aa-controller-record-distribute-button" type="button" class="aa-btn aa-btn-primary aa-btn-sm" onclick="aaControllerDistributeSelectedRecordsEvenly()" ${selectedRecordCount&&transferTargetPages.some(item=>controllerSelectedDistributionTargetIds.has(String(item.id)))?'':'disabled'}>Distribuir horários igualmente${selectedRecordCount?' ('+selectedRecordCount+')':''}</button></div></div>`:''}<button type="button" class="aa-btn aa-btn-danger aa-btn-sm" onclick="aaControllerDeleteSelectedRecords()" ${selectedRecordCount?'':'disabled'}>Excluir horários selecionados${selectedRecordCount?' ('+selectedRecordCount+')':''}</button></div>`:''}
         ${rows?`<div class="aa-table-scroll aa-controller-record-scroll"><table class="aa-compact-table aa-controller-record-table"><thead><tr>${canDeleteRecords?`<th scope="col"><input type="checkbox" ${allRecordsSelected?'checked':''} onchange="aaControllerSelectAllRecords(this.checked)" aria-label="Selecionar todos os horários exibidos"></th>`:''}<th>Profissional</th><th>Ver histórico</th><th>Operação</th><th>Hora</th><th>Status da planilha</th><th>Status atual</th><th>Última alteração</th><th>Observação</th><th>Ação</th></tr></thead><tbody>${rows}</tbody></table></div>`:emptyState}
@@ -7210,7 +7223,7 @@ if(!window.aaControllerCanImportHours())$("enviarAcompanhamentos").hidden=true;
 .aa-controller-hours-tool th{background:var(--bg)}
 .aa-controller-hours-tool .hide{display:none}
 .aa-controller-hours-tool .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-@media(max-width:560px){.aa-controller-hours-tool .row3{grid-template-columns:1fr}}</style>
+@media(max-width:560px){.aa-controller-hours-tool .row3{grid-template-columns:1fr}}.aa-controller-auto-refresh{display:block;margin-top:5px;color:#16815A;font-size:11px;font-weight:700}</style>
 <script id="aa-operational-report-routing">
 (function(){
   const originalSwitch=window.aaSwitchRHTab;
