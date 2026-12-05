@@ -2237,7 +2237,9 @@ window.__aaIsLeadershipDiaryAdmin = function(){
 function aaApplyRHPermissionsUI(){
   document.querySelectorAll('[data-rhtab]').forEach(btn=>{
     const tab = btn.dataset.rhtab;
-    const allowed = tab==='diario-lideranca' ? window.__aaIsLeadershipDiaryAdmin() : tab==='controller' ? aaCan('controller_ver') : aaCan(RH_TAB_PERMISSION[tab]);
+    const blocked = tab==='dashboard' || tab==='agendas';
+    const allowed = !blocked && (tab==='diario-lideranca' ? window.__aaIsLeadershipDiaryAdmin() : tab==='controller' ? aaCan('controller_ver') : aaCan(RH_TAB_PERMISSION[tab]));
+    btn.hidden = blocked;
     btn.style.display = allowed ? '' : 'none';
   });
   document.querySelectorAll('[data-permission-action]').forEach(el=>{
