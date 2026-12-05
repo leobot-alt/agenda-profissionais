@@ -2237,7 +2237,7 @@ window.__aaIsLeadershipDiaryAdmin = function(){
 function aaApplyRHPermissionsUI(){
   document.querySelectorAll('[data-rhtab]').forEach(btn=>{
     const tab = btn.dataset.rhtab;
-    const blocked = tab==='dashboard' || tab==='agendas';
+    const blocked = tab==='dashboard' || tab==='agendas' || tab==='diario-lideranca';
     const allowed = !blocked && (tab==='diario-lideranca' ? window.__aaIsLeadershipDiaryAdmin() : tab==='controller' ? aaCan('controller_ver') : aaCan(RH_TAB_PERMISSION[tab]));
     btn.hidden = blocked;
     btn.style.display = allowed ? '' : 'none';
@@ -7276,8 +7276,8 @@ if(!window.aaControllerCanImportHours())$("enviarAcompanhamentos").hidden=true;
   <script src="./leadership-diary.js?v=6"></script>
 <script>
 (function(){
-  const blockedTabs=new Set(['dashboard','agendas']);
-  const blockedRoutes=new Set(['dashboard','agendas','agendas-ativas','agendas_ativas']);
+  const blockedTabs=new Set(['dashboard','agendas','diario-lideranca']);
+  const blockedRoutes=new Set(['dashboard','agendas','agendas-ativas','agendas_ativas','diario-lideranca','diario_lideranca']);
   const previousSwitch=window.aaSwitchRHTab;
   const previousApply=window.aaApplyHashRoute;
   const previousPermissionApply=window.aaApplyRHPermissionsUI;
@@ -7295,11 +7295,11 @@ if(!window.aaControllerCanImportHours())$("enviarAcompanhamentos").hidden=true;
     hideBlockedPages();
     document.querySelectorAll('#aa-rh-authed-content .aa-rh-subpanel').forEach(panel=>{panel.hidden=true;panel.style.display='none';});
     const mount=document.getElementById('aa-rh-page-mount');
-    if(mount)mount.innerHTML='<section class="aa-card" role="status"><h2>Páginas indisponíveis</h2><p>Dashboard e Agendas Ativas estão ocultas. Não há outro módulo liberado para este usuário; solicite ao administrador a habilitação de outro módulo.</p></section>';
+    if(mount)mount.innerHTML='<section class="aa-card" role="status"><h2>Páginas indisponíveis</h2><p>Dashboard, Agendas Ativas e Diário Liderança estão ocultos. Não há outro módulo liberado para este usuário; solicite ao administrador a habilitação de outro módulo.</p></section>';
   }
   function redirectFromBlockedTab(){
     const fallback=firstVisibleAllowedTab();
-    if(fallback&&fallback!=='dashboard'&&fallback!=='agendas'){
+    if(fallback&&!blockedTabs.has(fallback)){
       if(typeof previousSwitch==='function')return previousSwitch.call(window,fallback);
     }
     showNoPageAvailable();
@@ -7325,6 +7325,7 @@ if(!window.aaControllerCanImportHours())$("enviarAcompanhamentos").hidden=true;
     if(blockBlockedHashRoute())return;
     if(typeof previousApply==='function')return previousApply.apply(this,arguments);
   };
+  if(typeof window.aaLeadershipDiaryShow==='function')window.aaLeadershipDiaryShow=function(){redirectFromBlockedTab();};
   window.addEventListener('hashchange',blockBlockedHashRoute);
   hideBlockedPages();
   blockBlockedHashRoute();
