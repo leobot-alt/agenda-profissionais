@@ -7272,5 +7272,61 @@ if(!window.aaControllerCanImportHours())$("enviarAcompanhamentos").hidden=true;
 <script src="recibos-recebidos.js?v=202611061345"></script>
   <link rel="stylesheet" href="./leadership-diary.css?v=3">
   <script src="./leadership-diary.js?v=6"></script>
+<script>
+(function(){
+  const blockedTabs=new Set(['dashboard','agendas']);
+  const blockedRoutes=new Set(['dashboard','agendas','agendas-ativas','agendas_ativas']);
+  const previousSwitch=window.aaSwitchRHTab;
+  const previousApply=window.aaApplyHashRoute;
+  const previousPermissionApply=window.aaApplyRHPermissionsUI;
+  function hideBlockedPages(){
+    blockedTabs.forEach(tab=>{
+      document.querySelectorAll('[data-rhtab="'+tab+'"]').forEach(button=>{button.hidden=true;button.style.display='none';button.setAttribute('aria-hidden','true');});
+      const panel=document.getElementById('aa-rhtab-'+tab);
+      if(panel){panel.hidden=true;panel.style.display='none';panel.setAttribute('aria-hidden','true');}
+    });
+  }
+  function firstVisibleAllowedTab(){
+    return Array.from(document.querySelectorAll('[data-rhtab]')).map(button=>({button,tab:String(button.dataset.rhtab||'')})).find(item=>item.tab&&!blockedTabs.has(item.tab)&&!item.button.hidden&&item.button.style.display!=='none')?.tab||null;
+  }
+  function showNoPageAvailable(){
+    hideBlockedPages();
+    document.querySelectorAll('#aa-rh-authed-content .aa-rh-subpanel').forEach(panel=>{panel.hidden=true;panel.style.display='none';});
+    const mount=document.getElementById('aa-rh-page-mount');
+    if(mount)mount.innerHTML='<section class="aa-card" role="status"><h2>Páginas indisponíveis</h2><p>Dashboard e Agendas Ativas estão ocultas. Não há outro módulo liberado para este usuário; solicite ao administrador a habilitação de outro módulo.</p></section>';
+  }
+  function redirectFromBlockedTab(){
+    const fallback=firstVisibleAllowedTab();
+    if(fallback&&fallback!=='dashboard'&&fallback!=='agendas'){
+      if(typeof previousSwitch==='function')return previousSwitch.call(window,fallback);
+    }
+    showNoPageAvailable();
+  }
+  window.aaSwitchRHTab=function(tab){
+    if(blockedTabs.has(String(tab||''))){redirectFromBlockedTab();return;}
+    if(typeof previousSwitch==='function')return previousSwitch.apply(this,arguments);
+  };
+  window.aaFirstAllowedRHTab=function(){const tab=firstVisibleAllowedTab();if(!tab&&typeof rhAuthenticated!=='undefined'&&rhAuthenticated)showNoPageAvailable();return tab;};
+  window.aaApplyRHPermissionsUI=function(){
+    const result=typeof previousPermissionApply==='function'?previousPermissionApply.apply(this,arguments):undefined;
+    hideBlockedPages();
+    return result;
+  };
+  function blockBlockedHashRoute(){
+    const parts=String(location.hash||'').replace(/^#\/?/,'').replace(/\/+$/,'').toLowerCase().split('/');
+    if(parts[0]!=='painel'||!blockedRoutes.has(parts[1]||''))return false;
+    if(typeof rhAuthenticated!=='undefined'&&!rhAuthenticated)return true;
+    redirectFromBlockedTab();
+    return true;
+  }
+  window.aaApplyHashRoute=function(){
+    if(blockBlockedHashRoute())return;
+    if(typeof previousApply==='function')return previousApply.apply(this,arguments);
+  };
+  window.addEventListener('hashchange',blockBlockedHashRoute);
+  hideBlockedPages();
+  blockBlockedHashRoute();
+})();
+</script>
 </body>
 </html>
