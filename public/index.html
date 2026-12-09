@@ -5405,6 +5405,16 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
       return true;
     }catch(e){return false;}
   }
+  function controllerReportAdminAllowed(){
+    try{
+      if(!controllerAllowed())return false;
+      const profile=(typeof rhCurrentProfile!=='undefined'&&rhCurrentProfile)||null;
+      const role=profile&&typeof normalizePerfil==='function'?normalizePerfil(profile.perfil):'';
+      const email=String((typeof rhCurrentUser!=='undefined'&&rhCurrentUser)||profile?.username||document.getElementById('aa-rh-session-email')?.textContent||'').trim().toLowerCase();
+      const principal=String(window.__AA_ADMIN_EMAIL||'adm@adm.com').trim().toLowerCase();
+      return role==='administrador_geral'||email===principal;
+    }catch(error){return false;}
+  }
   function controllerLeadershipAdminAllowed(){
     try{
       return typeof window.__aaIsLeadershipAdmin==='function'&&window.__aaIsLeadershipAdmin()===true;
@@ -5985,9 +5995,9 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
     const collaborator=selected==='all'?'Todos os colaboradores':owners.get(selected)||'Colaborador';
     out.innerHTML=controllerViewNav()+'<section class="aa-controller-report" id="aa-controller-report-print"><header class="aa-card"><span class="aa-controller-overline">RELATÓRIO DE ACOMPANHAMENTOS</span><h1>Registros por colaborador</h1><p>Consulte os acompanhamentos atribuídos a cada colaborador no período escolhido.</p></header><section class="aa-card aa-controller-report-filters"><div class="aa-controller-report-filter-grid"><label>De<input type="date" id="aa-controller-report-from" value="'+controllerPageText(controllerReportFrom)+'"></label><label>Até<input type="date" id="aa-controller-report-to" value="'+controllerPageText(controllerReportTo)+'"></label><label>Colaborador<select id="aa-controller-report-collaborator" onchange="aaControllerFilterReportCollaborator(this.value)">'+selectOptions+'</select></label><button type="button" class="aa-btn aa-btn-primary" onclick="aaControllerChangeReportPeriod()">Atualizar relatório</button></div><div class="aa-controller-report-actions"><button type="button" class="aa-btn aa-btn-secondary" onclick="aaControllerReportPrint()">Emitir PDF / imprimir</button><button type="button" class="aa-btn aa-btn-secondary" onclick="aaControllerExportReportExcel()" '+(records.length?'':'disabled')+'>Exportar Excel</button></div></section><section class="aa-controller-report-summary"><article><small>Total</small><strong>'+records.length+'</strong></article><article><small>Pendentes</small><strong>'+counts.pendente+'</strong></article><article><small>Em andamento</small><strong>'+counts.em_andamento+'</strong></article><article><small>Finalizados</small><strong>'+counts.finalizado+'</strong></article></section><section class="aa-card"><p class="aa-hint">Período: '+controllerPageText(controllerRenderDayDate(controllerReportFrom))+' a '+controllerPageText(controllerRenderDayDate(controllerReportTo))+' · '+controllerPageText(collaborator)+' · '+records.length+' registro(s)</p>'+(rows?'<div class="aa-table-scroll"><table class="aa-compact-table aa-controller-report-table"><thead><tr><th>Colaborador</th><th>Operação</th><th>Data</th><th>Horário</th><th>Profissional/agenda</th><th>Status</th><th>Observação</th><th>Última alteração por</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="aa-controller-empty"><strong>Nenhum acompanhamento encontrado</strong><span>Altere o período ou o colaborador selecionado.</span></div>')+'</section></section><style>.aa-controller-report-filter-grid{display:grid;grid-template-columns:repeat(3,minmax(130px,1fr)) auto;align-items:end;gap:12px}.aa-controller-report-filter-grid label{display:grid;gap:5px;color:#596A80;font-size:11px;font-weight:800}.aa-controller-report-filter-grid input,.aa-controller-report-filter-grid select{min-height:40px;padding:8px;border:1px solid #D7DFE9;border-radius:8px;background:#fff;color:#354963}.aa-controller-report-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.aa-controller-report-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}.aa-controller-report-summary article{display:grid;gap:5px;padding:14px;border:1px solid #E1E7EF;border-radius:10px;background:#fff}.aa-controller-report-summary small{color:#718096;font-size:11px}.aa-controller-report-summary strong{color:#173B68;font-size:21px}.aa-controller-report-table{min-width:900px}.aa-controller-report-table td{white-space:normal;vertical-align:top}.aa-controller-report h1{margin:4px 0;color:#223752}.aa-controller-report header p{margin:4px 0;color:#69778B}@media(max-width:760px){.aa-controller-report-filter-grid{grid-template-columns:1fr}.aa-controller-report-filter-grid .aa-btn{width:100%}.aa-controller-report-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}@media print{body *{visibility:hidden!important}#aa-controller-report-print,#aa-controller-report-print *{visibility:visible!important}#aa-controller-report-print{position:absolute!important;left:0!important;top:0!important;width:100%!important;max-width:none!important;background:#fff!important;color:#111!important;box-shadow:none!important;border:0!important;padding:0!important}.aa-controller-report-actions,.aa-controller-report-filters,.aa-controller-nav{display:none!important}.aa-controller-report-summary{grid-template-columns:repeat(4,1fr)}.aa-controller-report-table{min-width:0!important;width:100%!important;font-size:9px!important}.aa-controller-report-table th,.aa-controller-report-table td{padding:5px!important;border:1px solid #bbb!important;white-space:normal!important}.aa-controller-report h1{color:#111!important}}</style>';
   }
-  window.aaControllerFilterReportCollaborator=function(value){controllerReportCollaboratorFilter=String(value||'all');renderControllerReport();};
+  window.aaControllerFilterReportCollaborator=function(value){if(!controllerReportAdminAllowed())return alert('O relatório está disponível somente para Administrador geral.');controllerReportCollaboratorFilter=String(value||'all');renderControllerReport();};
   window.aaControllerChangeReportPeriod=async function(){
-    if(!controllerAllowed()||!controllerCan('controller_dashboard_ver')){alert('Você não tem permissão para emitir relatórios de acompanhamento.');return;}
+    if(!controllerReportAdminAllowed()){alert('O relatório está disponível somente para Administrador geral.');return;}
     const from=String(document.getElementById('aa-controller-report-from')?.value||''),to=String(document.getElementById('aa-controller-report-to')?.value||'');
     if(!from||!to){alert('Informe as datas inicial e final.');return;}
     if(from>to){alert('A data inicial deve ser anterior ou igual à data final.');return;}
@@ -5996,9 +6006,9 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
     try{controllerReportRecords=await loadControllerDashboardRecords(from,to);if(controllerView==='report')renderControllerReport();}
     catch(error){if(out&&controllerView==='report')out.innerHTML=controllerViewNav()+'<div class="aa-error-msg">Não foi possível carregar o relatório. '+controllerPageText(error?.message||'Tente novamente.')+'</div>';console.error('Erro ao gerar relatório do Controller.',error);}
   };
-  window.aaControllerReportPrint=function(){window.print();};
+  window.aaControllerReportPrint=function(){if(!controllerReportAdminAllowed())return alert('O relatório está disponível somente para Administrador geral.');window.print();};
   window.aaControllerExportReportExcel=function(){
-    if(!controllerAllowed()||!controllerCan('controller_dashboard_ver'))return alert('Você não tem permissão para exportar relatórios de acompanhamento.');
+    if(!controllerReportAdminAllowed())return alert('O relatório está disponível somente para Administrador geral.');
     if(typeof XLSX==='undefined')return alert('A biblioteca de exportação ainda está carregando. Tente novamente em alguns segundos.');
     const selected=controllerReportCollaboratorFilter,records=controllerReportRecords.filter(record=>selected==='all'||controllerDashboardOwner(record).key===selected).sort((a,b)=>String(a.data_atendimento||'').localeCompare(String(b.data_atendimento||''))||String(a.hora_atendimento||'').localeCompare(String(b.hora_atendimento||'')));
     if(!records.length)return alert('Não há acompanhamentos no escopo selecionado.');
@@ -6039,9 +6049,9 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
     return records;
   }
   function controllerViewNav(){
-    const dashboardAllowed=controllerCan('controller_dashboard_ver'),hoursAllowed=controllerLeadershipAdminAllowed()||controllerHoursAllowed(),settingsAllowed=controllerCan('controller_subpaginas_gerenciar');
+    const dashboardAllowed=controllerCan('controller_dashboard_ver'),reportAllowed=controllerReportAdminAllowed(),hoursAllowed=controllerLeadershipAdminAllowed()||controllerHoursAllowed(),settingsAllowed=controllerCan('controller_subpaginas_gerenciar');
     const tab=(key,label)=>'<button type="button" class="aa-controller-tab '+(controllerView===key?'active':'')+'" aria-current="'+(controllerView===key?'page':'false')+'" onclick="aaControllerSwitchView(\''+key+'\')">'+label+'</button>';
-    return '<nav class="aa-controller-nav" aria-label="Navegação do Controller">'+(dashboardAllowed?tab('dashboard','Monitor ao vivo'):'')+tab('subpaginas','Atendimentos por colaborador')+(dashboardAllowed?tab('professional-search','Buscar profissional')+tab('report','Relatório por colaborador'):'')+(hoursAllowed?tab('hours','Divisão de horas'):'')+(settingsAllowed?tab('status','Configurar status'):'')+'</nav>';
+    return '<nav class="aa-controller-nav" aria-label="Navegação do Controller">'+(dashboardAllowed?tab('dashboard','Monitor ao vivo'):'')+tab('subpaginas','Atendimentos por colaborador')+(dashboardAllowed?tab('professional-search','Buscar profissional'):'')+(reportAllowed?tab('report','Relatório por colaborador'):'')+(hoursAllowed?tab('hours','Divisão de horas'):'')+(settingsAllowed?tab('status','Configurar status'):'')+'</nav>';
   }
   async function controllerOpenFollowupHistory(mode,value,selectedDay){
     if(!controllerAllowed())return;
@@ -7044,7 +7054,7 @@ if(!window.aaControllerCanImportHours())$("enviarAcompanhamentos").hidden=true;
     if(!controllerAllowed())return;
     if(view==='dashboard'&&!controllerCan('controller_dashboard_ver')){alert('Você não tem permissão para visualizar o painel de acompanhamento.');return;}
     if(view==='professional-search'&&!controllerCan('controller_dashboard_ver')){alert('Você não tem permissão para pesquisar profissionais no Controller.');return;}
-    if(view==='report'&&!controllerCan('controller_dashboard_ver')){alert('Você não tem permissão para emitir relatórios de acompanhamento.');return;}
+    if(view==='report'&&!controllerReportAdminAllowed()){alert('O relatório está disponível somente para Administrador geral.');return;}
     if(view==='hours'&&!(controllerLeadershipAdminAllowed()||controllerHoursAllowed())){alert('A Divisão de horas está disponível somente para ADM, ADM Geral e Gestão.');return;}
     if(view==='status'&&!controllerCan('controller_subpaginas_gerenciar')){alert('Você não tem permissão para configurar os status do Controller.');return;}
     controllerStopLeadershipRefresh();controllerStopDashboardRefresh();controllerStopFollowupRefresh();
