@@ -383,15 +383,10 @@
         </div>
         <div class="aa-brand-badge">Exclusivo RH</div>
       </div>
-      <div class="aa-tabs">
-        <button class="aa-tab active" data-tab="enviar" onclick="aaSwitchTab('enviar')">Enviar agenda</button>
-        <button class="aa-tab" data-tab="consultar" onclick="aaSwitchTab('consultar')">Consultar agenda</button>
-        <button class="aa-tab" data-tab="painel" onclick="aaSwitchTab('painel')">Painel RH Clínico</button>
-      </div>
     </div>
 
     <!-- ===== PAINEL: ENVIAR ===== -->
-    <div class="aa-panel active" id="aa-panel-enviar">
+    <div class="aa-panel" id="aa-panel-enviar">
 
       <div class="aa-steps">
         <div class="aa-step-dot" id="aa-dot-1"></div>
@@ -506,7 +501,7 @@
     </div>
 
     <!-- ===== PAINEL: RH ===== -->
-    <div class="aa-panel" id="aa-panel-painel">
+    <div class="aa-panel active" id="aa-panel-painel">
       <div class="aa-card" id="aa-rh-login-card">
         <h2>Acesso RH</h2>
         <div class="aa-field-row aa-rh-login-fields">
@@ -4928,7 +4923,7 @@ window.aaRenderProfissionaisList=function(){
   const clean=v=>String(v||'').replace(/^#\/?/,'').replace(/\/+$/,'').toLowerCase();
   const setHash=value=>{const next='#/'+value;if(location.hash!==next)history.replaceState(null,'',next);};
   const originalTab=window.aaSwitchTab;
-  window.aaSwitchTab=function(tab){originalTab(tab);if(!routing)setHash(tab);};
+  window.aaSwitchTab=function(tab){if(tab==='enviar'||tab==='consultar')tab='painel';originalTab(tab);if(!routing)setHash(tab);};
   const originalRH=window.aaSwitchRHTab;
   const pageId=tab=>'aa-rhtab-'+tab;
   function mountRHPage(tab){
@@ -4942,7 +4937,7 @@ window.aaRenderProfissionaisList=function(){
   window.aaSwitchRHTab=function(tab){originalRH(tab);mountRHPage(tab);if(!routing){if(tab==='ajustes')setHash('painel/ajustes');else if(tab==='banco')setHash('painel/profissionais');else if(tab==='permissoes')setHash('painel/usuarios');else setHash('painel/'+tab);}};
   function apply(){
     const route=clean(location.hash),parts=route.split('/');
-    if(!route||['enviar','consultar','painel'].includes(route)){routing=true;originalTab(route||'enviar');routing=false;return;}
+    if(!route||['enviar','consultar','painel'].includes(route)){const target=(!route||route==='enviar'||route==='consultar')?'painel':route;if(route!==target)setHash(target);routing=true;originalTab(target);routing=false;return;}
     if(parts[0]!=='painel')return;
     routing=true;originalTab('painel');routing=false;
     if(!rhAuthenticated)return;
