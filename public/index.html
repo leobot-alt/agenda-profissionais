@@ -5445,6 +5445,7 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
     if(typeof aaLogChange!=='function')return;
     await aaLogChange('Controller: '+String(action||''),String(target||'Controller'),String(details||''),undefined,String(beforeValue||''),String(afterValue||''));
   }
+  function controllerEditorLabel(){const user=controllerAssigneeUsers().find(item=>String(item?.auth_user_id||'')===String(controllerCurrentAuthUserId||''));return String(user?.nomeCompleto||user?.username||document.getElementById('aa-rh-session-name')?.textContent||'Usuário RH').trim();}
   let controllerActivePageId='';
   let controllerView='subpaginas';
   let controllerPageRecords=[];
@@ -5681,7 +5682,7 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
     const record=controllerPageRecords.find(item=>String(item.id)===String(id)),page=controllerPages.find(item=>String(item.id)===String(controllerActivePageId));
     const priorStatusDefinition=controllerStatusDefinitions.find(item=>item.status_code===String(record?.status||'pendente').toLowerCase());
     if(priorStatusDefinition?.admin_only&&!controllerCanApplyAdminOnlyStatus()){alert('Somente Administrador e Administrador Geral podem remover ou trocar este status.');await loadControllerPageRecords(controllerActivePageId,controllerSelectedDay);renderControllerPageDetail();return;}
-    const result=await controllerDb.from('controller_page_records').update({status,atualizado_em:new Date().toISOString()}).eq('id',String(id));
+    const result=await controllerDb.from('controller_page_records').update({status,atualizado_em:new Date().toISOString(),atualizado_por:controllerEditorLabel()}).eq('id',String(id));
     if(result.error){alert('Não foi possível atualizar o status: '+result.error.message);return;}
     if(record&&String(record.status||'pendente')!==String(status))await controllerAudit('Status do atendimento alterado',(page?.nome||record.operador||'')+' · '+record.profissional,'Dia '+controllerRenderDayDate(record.data_atendimento)+' às '+String(record.hora_atendimento||'').slice(0,5),controllerStatusLabel(record.status),controllerStatusLabel(status));
     await loadControllerPageRecords(controllerActivePageId,controllerSelectedDay);renderControllerPageDetail();
@@ -5690,7 +5691,7 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
     if(!controllerAllowed()||!controllerCan('controller_status_atual_editar')){alert('Você não tem permissão para alterar observações.');return;}
     const input=document.getElementById('aa-controller-record-note-'+String(id));if(!input)return;
     const record=controllerPageRecords.find(item=>String(item.id)===String(id)),page=controllerPages.find(item=>String(item.id)===String(controllerActivePageId)),before=String(record?.observacao||''),after=String(input.value||'').trim();
-    const result=await controllerDb.from('controller_page_records').update({observacao:after,atualizado_em:new Date().toISOString()}).eq('id',String(id));
+    const result=await controllerDb.from('controller_page_records').update({observacao:after,atualizado_em:new Date().toISOString(),atualizado_por:controllerEditorLabel()}).eq('id',String(id));
     if(result.error){alert('Não foi possível salvar a observação: '+result.error.message);return;}
     if(record&&before!==after)await controllerAudit('Observação do atendimento alterada',(page?.nome||record.operador||'')+' · '+record.profissional,'Dia '+controllerRenderDayDate(record.data_atendimento)+' às '+String(record.hora_atendimento||'').slice(0,5),before,after);
     await loadControllerPageRecords(controllerActivePageId,controllerSelectedDay);renderControllerPageDetail();
@@ -5722,7 +5723,7 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
     controllerBulkDeletingRecords=true;
     try{
       const ids=selected.map(record=>String(record.id));
-      const result=await controllerDb.from('controller_page_records').update({page_id:String(targetPage.id),operador:String(targetPage.nome||'')}).in('id',ids).eq('page_id',String(controllerActivePageId)).eq('data_atendimento',controllerSelectedDay).select('id');
+      const result=await controllerDb.from('controller_page_records').update({page_id:String(targetPage.id),operador:String(targetPage.nome||''),atualizado_em:new Date().toISOString(),atualizado_por:controllerEditorLabel()}).in('id',ids).eq('page_id',String(controllerActivePageId)).eq('data_atendimento',controllerSelectedDay).select('id');
       if(result.error)throw result.error;
       const movedIds=new Set((result.data||[]).map(row=>String(row.id)));
       const moved=selected.filter(record=>movedIds.has(String(record.id)));
@@ -5744,6 +5745,20 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
     const selectedCount=controllerPageRecords.filter(record=>controllerSelectedRecordIds.has(String(record.id))).length;
     if(button)button.disabled=!selectedCount||!controllerSelectedDistributionTargetIds.size;
   };
+  function controllerScheduleTimeMinutes(value){const match=String(value||'').trim().match(/^(\d{1,2})\s*(?::|h)\s*(\d{2})(?::\d{2})?$/i);if(!match)return null;const hour=Number(match[1]),minute=Number(match[2]);return hour>=0&&hour<24&&minute>=0&&minute<60?hour*60+minute:null;}
+  async function controllerLoadScheduleBreaks(targets,dayValue){
+    const month=String(dayValue||'').slice(0,7),result=await controllerDb.from('escalas_mensais').select('usuario_auth_id,usuario_nome,dias').eq('mes',month).limit(200);
+    if(result.error)throw result.error;
+    const schedules=result.data||[],normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/\s+/g,' '),byPage=new Map();
+    targets.forEach(target=>{
+      const authId=String(target.responsavelAuthId||''),targetName=normalize(target.nome),row=(authId&&schedules.find(item=>String(item.usuario_auth_id||'')===authId))||schedules.find(item=>normalize(item.usuario_nome)===targetName),days=Array.isArray(row?.dias)?row.dias:[],day=days.find(item=>String(item.data||item.iso||'').slice(0,10)===String(dayValue||'').slice(0,10));
+      if(!day){byPage.set(String(target.id),{unknown:true,off:false,start:null,end:null});return;}
+      if(normalize(day.tipo).includes('folga')){byPage.set(String(target.id),{unknown:false,off:true,start:null,end:null});return;}
+      const rawStart=day.inicioAlmoco||day.inicio_almoco||day.inicioAlmoço||'',rawEnd=day.fimAlmoco||day.fim_almoco||day.fimAlmoço||'',start=controllerScheduleTimeMinutes(rawStart),end=controllerScheduleTimeMinutes(rawEnd);
+      byPage.set(String(target.id),{unknown:start===null||end===null||end<=start,off:false,start:start!==null&&end!==null&&end>start?start:null,end:start!==null&&end!==null&&end>start?end:null});
+    });
+    return byPage;
+  }
   window.aaControllerDistributeSelectedRecordsEvenly=async function(){
     if(!controllerAllowed()||!controllerLeadershipAdminAllowed()||!controllerCan('controller_registros_excluir')||!controllerCan('controller_subpaginas_gerenciar')||!controllerCan('controller_status_atual_editar')){alert('Somente Administrador e Administrador geral podem distribuir atendimentos.');return;}
     if(controllerBulkDeletingRecords)return;
@@ -5753,12 +5768,20 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
     const targetIds=[...new Set(Array.from(targetSelect?.querySelectorAll('input[data-controller-transfer-target]:checked')||[]).map(input=>String(input.value)))];
     const targets=controllerSortPages(targetIds.map(id=>controllerPages.find(item=>String(item.id)===id&&!item.arquivada&&String(item.id)!==String(controllerActivePageId))).filter(Boolean));
     if(targets.length<1){alert('Marque pelo menos um colaborador que receberá os horários. Os colaboradores desmarcados não serão incluídos.');return;}
-    const sourcePage=controllerPages.find(item=>String(item.id)===String(controllerActivePageId));
-    const assignments=targets.map(target=>({target,records:[]}));
-    selected.forEach((record,index)=>assignments[index%assignments.length].records.push(record));
-    const summary=assignments.map(item=>'• '+item.target.nome+': '+item.records.length+' horário(s)').join('\n');
+    let pauses;try{pauses=await controllerLoadScheduleBreaks(targets,controllerSelectedDay);}catch(error){alert('Não foi possível consultar as pausas cadastradas na escala deste dia. Nenhum horário foi transferido. '+(error?.message||''));return;}
+    const sourcePage=controllerPages.find(item=>String(item.id)===String(controllerActivePageId)),assignments=targets.map(target=>({target,records:[]})),blocked=[];
+    selected.forEach(record=>{
+      const minute=controllerScheduleTimeMinutes(record.hora_atendimento),eligible=assignments.filter(item=>{const pause=pauses.get(String(item.target.id));return !pause?.off&&!(minute!==null&&pause?.start!==null&&pause?.end!==null&&minute>=pause.start&&minute<pause.end);});
+      if(!eligible.length){blocked.push(record);return;}
+      eligible.sort((a,b)=>a.records.length-b.records.length||targets.indexOf(a.target)-targets.indexOf(b.target));eligible[0].records.push(record);
+    });
+    if(blocked.length){const times=[...new Set(blocked.map(record=>String(record.hora_atendimento||'').slice(0,5)))].slice(0,8).join(', ');alert('Nenhum dos colaboradores selecionados está disponível nos horários '+times+(blocked.length>8?' e em mais horários':'')+'. Alguns estão em pausa ou de folga. Nenhuma transferência foi feita; selecione outros destinos ou ajuste a escala.');return;}
+    const summary=assignments.map(item=>'• '+item.target.nome+': '+item.records.length+' horário(s)'+(pauses.get(String(item.target.id))?.off?' — folga':'')).join('\n');
     const preview=selected.slice(0,8).map(record=>'• '+record.profissional+' às '+String(record.hora_atendimento||'').slice(0,5)).join('\n');
-    if(!confirm('Distribuir igualmente '+selected.length+' atendimento(s) de '+(sourcePage?.nome||'esta área')+' entre '+targets.length+' colaboradores em '+controllerRenderDayDate(controllerSelectedDay)+'?\n\n'+summary+'\n\nHorários selecionados:\n'+preview+(selected.length>8?'\n• e mais '+(selected.length-8)+' atendimento(s)':'')+'\n\nOs destinos recebem quantidades iguais; se houver sobra, ela será distribuída entre os primeiros colaboradores em ordem alfabética. Data, horário, status e observação serão preservados.'))return;
+    const unknownTargets=targets.filter(target=>pauses.get(String(target.id))?.unknown).map(target=>target.nome),pauseHitCount=selected.filter(record=>{const minute=controllerScheduleTimeMinutes(record.hora_atendimento);return targets.some(target=>{const pause=pauses.get(String(target.id));return minute!==null&&pause?.start!==null&&pause?.end!==null&&minute>=pause.start&&minute<pause.end;});}).length;
+    const pauseNote=pauseHitCount?'\n\n'+pauseHitCount+' horário(s) coincidem com uma pausa cadastrada e serão direcionados apenas a colaboradores disponíveis.':'\n\nPausas e folgas cadastradas serão respeitadas.';
+    const unknownNote=unknownTargets.length?'\n\nNão foi encontrada escala/pausa para: '+unknownTargets.slice(0,8).join(', ')+(unknownTargets.length>8?' e mais '+(unknownTargets.length-8):'')+'. Esses destinos serão considerados sem pausa cadastrada.':' ';
+    if(!confirm('Distribuir '+selected.length+' atendimento(s) de '+(sourcePage?.nome||'esta área')+' entre os colaboradores selecionados em '+controllerRenderDayDate(controllerSelectedDay)+'?\n\n'+summary+'\n\nHorários selecionados:\n'+preview+(selected.length>8?'\n• e mais '+(selected.length-8)+' atendimento(s)':'')+pauseNote+unknownNote+'\n\nA divisão ficará equilibrada entre os destinos disponíveis; registros, status e observações serão preservados.'))return;
     controllerBulkDeletingRecords=true;
     let moved=[];const failures=[];
     try{
@@ -5766,7 +5789,7 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
         const ids=assignment.records.map(record=>String(record.id));
         if(!ids.length)continue;
         try{
-          const result=await controllerDb.from('controller_page_records').update({page_id:String(assignment.target.id),operador:String(assignment.target.nome||''),atualizado_em:new Date().toISOString()}).in('id',ids).eq('page_id',String(controllerActivePageId)).eq('data_atendimento',controllerSelectedDay).select('id');
+          const result=await controllerDb.from('controller_page_records').update({page_id:String(assignment.target.id),operador:String(assignment.target.nome||''),atualizado_em:new Date().toISOString(),atualizado_por:controllerEditorLabel()}).in('id',ids).eq('page_id',String(controllerActivePageId)).eq('data_atendimento',controllerSelectedDay).select('id');
           if(result.error)throw result.error;
           const movedIds=new Set((result.data||[]).map(row=>String(row.id)));
           moved=moved.concat(assignment.records.filter(record=>movedIds.has(String(record.id))).map(record=>({record,target:assignment.target})));
@@ -5774,8 +5797,8 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
         }catch(error){failures.push(assignment.target.nome+': '+(error?.message||'falha na atualização'));}
       }
       if(moved.length){
-        const details='Distribuídos '+moved.length+' atendimento(s) no dia '+controllerRenderDayDate(controllerSelectedDay)+': '+assignments.map(item=>item.target.nome+' ('+moved.filter(entry=>String(entry.target.id)===String(item.target.id)).length+')').join('; ');
-        try{await controllerAudit('Distribuição equilibrada de atendimentos',(sourcePage?.nome||controllerActivePageId)+' → '+targets.map(target=>target.nome).join(', '),details,sourcePage?.nome||'',targets.map(target=>target.nome).join(', '));}catch(auditError){console.warn('Não foi possível registrar a auditoria da distribuição.',auditError);}
+        const details='Distribuídos '+moved.length+' atendimento(s) no dia '+controllerRenderDayDate(controllerSelectedDay)+'. Destino por horário: '+moved.map(entry=>entry.record.profissional+' às '+String(entry.record.hora_atendimento||'').slice(0,5)+': '+(sourcePage?.nome||controllerActivePageId)+' → '+entry.target.nome).join('; ');
+        try{await controllerAudit('Distribuição equilibrada de atendimentos',(sourcePage?.nome||controllerActivePageId)+' → '+targets.map(target=>target.nome).join(', '),details,sourcePage?.nome||'',assignments.filter(item=>item.records.length).map(item=>item.target.nome+' ('+item.records.length+')').join('; '));}catch(auditError){console.warn('Não foi possível registrar a auditoria da distribuição.',auditError);}
         moved.forEach(entry=>controllerSelectedRecordIds.delete(String(entry.record.id)));
       }
       await loadControllerPageRecords(controllerActivePageId,controllerSelectedDay);renderControllerPageDetail();
@@ -6220,6 +6243,27 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
     const shiftBlock=(key)=>{const shift=shifts.get(key);if(!shift)return '';const groups={pendente:[],em_andamento:[],finalizado:[]};shift.records.forEach(record=>{const category=controllerDashboardWorkflowStatus(record);(groups[category]||groups.pendente).push(record);});return '<section class="aa-controller-live-shift"><header class="aa-controller-live-shift-head"><div><h3>'+shift.label+'</h3><p>O horário das 11h segue o turno cadastrado do responsável.</p></div><strong>'+shift.records.length+' atendimento(s)</strong></header><div class="aa-controller-live-columns">'+columns.map(([key,title,desc])=>'<section class="aa-controller-live-column aa-controller-live-column--'+key+'"><header><div><h3>'+title+'</h3><small>'+desc+'</small></div><strong>'+groups[key].length+'</strong></header><div class="aa-controller-live-list">'+(groups[key].length?groups[key].sort((a,b)=>String(a.hora_atendimento||'').localeCompare(String(b.hora_atendimento||''),'pt-BR',{numeric:true})).map(card).join(''):'<div class="aa-controller-live-empty">Nenhum atendimento nesta etapa.</div>')+'</div></section>').join('')+'</div></section>';};
     return '<section class="aa-card aa-controller-live-board"><header class="aa-controller-section-heading"><div><span class="aa-controller-overline">ACOMPANHAMENTO EM TEMPO REAL</span><h2>Atendimentos por turno e status</h2><p>Filtre por turno e identifique o responsável em cada horário.</p></div><div class="aa-controller-live-controls"><label for="aa-controller-live-shift">Turno</label><select id="aa-controller-live-shift" onchange="aaControllerChangeLiveShift(this.value)"><option value="all" '+(controllerLiveShiftFilter==='all'?'selected':'')+'>Todos os turnos</option><option value="manha" '+(controllerLiveShiftFilter==='manha'?'selected':'')+'>Manhã</option><option value="tarde" '+(controllerLiveShiftFilter==='tarde'?'selected':'')+'>Tarde</option><option value="outro" '+(controllerLiveShiftFilter==='outro'?'selected':'')+'>Não definido</option></select><span class="aa-controller-live-connection">● Atualização automática a cada 1 minuto</span><button type="button" class="aa-btn aa-btn-secondary aa-btn-sm aa-controller-live-refresh" onclick="aaControllerRefreshDashboard(false)" '+(controllerDashboardRefreshing?'disabled':'')+'>'+(controllerDashboardRefreshing?'Atualizando…':'Atualizar agora')+'</button></div></header>'+shiftOrder.map(shiftBlock).join('')+(filteredRecords.length?'':'<div class="aa-controller-live-empty aa-controller-live-no-filter-results">Nenhum atendimento encontrado para este turno.</div>')+'</section>';
   }
+  function controllerDashboardOverdueMarkup(records,statusLabels){
+    const now=new Date(),overdue=(records||[]).filter(record=>{
+      if(controllerDashboardWorkflowStatus(record)==='finalizado'||controllerDashboardStatusClass(record.status_original||'')==='disponivel')return false;
+      const date=String(record.data_atendimento||'').slice(0,10),time=String(record.hora_atendimento||'').slice(0,5),minute=controllerScheduleTimeMinutes(time),parts=date.split('-').map(Number);
+      if(parts.length!==3||!parts[0]||minute===null)return false;
+      const when=new Date(parts[0],parts[1]-1,parts[2],Math.floor(minute/60),minute%60,0,0);
+      return !Number.isNaN(when.getTime())&&when<now;
+    }).sort((a,b)=>String(a.data_atendimento||'').localeCompare(String(b.data_atendimento||''))||String(a.hora_atendimento||'').localeCompare(String(b.hora_atendimento||'')));
+    const body=overdue.slice(0,25).map(record=>{const owner=controllerDashboardOwner(record),status=String(record.status||'pendente'),updated=record.atualizado_em?new Date(record.atualizado_em).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'—';return '<tr><td>'+controllerPageText(controllerRenderDayDate(record.data_atendimento))+'</td><td><strong>'+controllerPageText(String(record.hora_atendimento||'').slice(0,5))+'</strong></td><td>'+controllerPageText(record.profissional||'—')+'</td><td>'+controllerPageText(owner.name)+'</td><td>'+controllerPageText(statusLabels.get(status)||status)+'</td><td>'+controllerPageText(updated)+'</td></tr>';}).join('');
+    const content=overdue.length?'<div class="aa-table-scroll aa-controller-dashboard-table-scroll"><table class="aa-compact-table aa-controller-dashboard-table"><thead><tr><th>Data</th><th>Horário</th><th>Profissional</th><th>Responsável</th><th>Status</th><th>Última alteração</th></tr></thead><tbody>'+body+'</tbody></table></div>'+(overdue.length>25?'<p class="aa-controller-dashboard-filter-meta">Mostrando 25 de '+overdue.length+' registros atrasados.</p>':''):'<div class="aa-controller-dashboard-empty">Nenhum acompanhamento atrasado nos filtros selecionados.</div>';
+    return '<section class="aa-card aa-controller-dashboard-table-card aa-controller-dashboard-wide" style="border-left:4px solid '+(overdue.length?'#D6455C':'#159A6D')+'"><header class="aa-controller-section-heading"><div><span class="aa-controller-overline">PENDÊNCIAS</span><h2>Acompanhamentos atrasados</h2><p>Horários já iniciados que ainda estão pendentes ou em andamento. Horários livres são excluídos.</p></div><span class="aa-controller-count-pill">'+overdue.length+' pendente(s)</span></header>'+content+'</section>';
+  }
+  function controllerDashboardSummaryMarkup(records){
+    const followups=(records||[]).filter(record=>controllerDashboardStatusClass(record.status_original||'')!=='disponivel'),byCollaborator=new Map();
+    followups.forEach(record=>{const owner=controllerDashboardOwner(record);if(!byCollaborator.has(owner.key))byCollaborator.set(owner.key,{name:owner.name,total:0,pendente:0,em_andamento:0,finalizado:0});const row=byCollaborator.get(owner.key);row.total++;row[controllerDashboardWorkflowStatus(record)]++;});
+    const rows=[...byCollaborator.values()].sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,'pt-BR'));
+    const body=rows.map(row=>'<tr><td><strong>'+controllerPageText(row.name)+'</strong></td><td>'+row.total+'</td><td>'+row.pendente+'</td><td>'+row.em_andamento+'</td><td>'+row.finalizado+'</td></tr>').join('');
+    const content=rows.length?'<div class="aa-table-scroll aa-controller-dashboard-table-scroll"><table class="aa-compact-table aa-controller-dashboard-table"><thead><tr><th>Colaborador</th><th>Total</th><th>Pendentes</th><th>Em andamento</th><th>Finalizados</th></tr></thead><tbody>'+body+'</tbody></table></div>':'<div class="aa-controller-dashboard-empty">Nenhum acompanhamento encontrado para os filtros selecionados.</div>';
+    const title=controllerDashboardFrom===controllerDashboardTo?'Resumo do dia por colaborador':'Resumo por colaborador';
+    return '<section class="aa-card aa-controller-dashboard-table-card aa-controller-dashboard-wide"><header class="aa-controller-section-heading"><div><span class="aa-controller-overline">RESUMO DA EQUIPE</span><h2>'+title+'</h2><p>Contagem dos acompanhamentos por status; horários livres não entram no total.</p></div><span class="aa-controller-count-pill">'+followups.length+' acompanhamento(s)</span></header>'+content+'</section>';
+  }
   function renderControllerDashboard(){
     const out=document.getElementById('aa-controller-view-subpaginas');
     if(!out)return;
@@ -6260,8 +6304,10 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
     const maxHourCount=Math.max(1,...hourRows.map(entry=>entry[1].total));
     const hourlyTable=hourRows.length?hourRows.map(([hour,row])=>'<tr><td><strong>'+controllerPageText(hour)+'</strong></td><td><span class="aa-controller-hour-total">'+row.total+'</span><span class="aa-controller-hour-meter"><i style="width:'+Math.max(2,row.total*100/maxHourCount).toFixed(2)+'%"></i></span></td><td>'+row.classes.agendado+'</td><td>'+row.classes.disponivel+'</td><td>'+row.classes.reservado+'</td><td>'+row.classes.outros+'</td></tr>').join(''):'<tr><td colspan="6">Nenhum atendimento no período.</td></tr>';
     out.innerHTML=controllerViewNav()+`<section class="aa-controller-dashboard">
-      <header class="aa-card aa-controller-dashboard-header"><div class="aa-controller-dashboard-title"><span class="aa-controller-overline">MONITOR OPERACIONAL</span><h1>Monitor ao vivo</h1><p>Acompanhe os atendimentos por status e veja rapidamente o que precisa de atenção.</p><small class="aa-controller-live-last-update">Última atualização: ${dashboardUpdated}</small></div><div class="aa-controller-dashboard-period"><div class="aa-field"><label for="aa-controller-dashboard-from">Data inicial</label><input id="aa-controller-dashboard-from" type="date" value="${controllerPageText(controllerDashboardFrom)}" onchange="aaControllerChangeDashboardPeriod()"></div><div class="aa-field"><label for="aa-controller-dashboard-to">Data final</label><input id="aa-controller-dashboard-to" type="date" value="${controllerPageText(controllerDashboardTo)}" onchange="aaControllerChangeDashboardPeriod()"></div></div></header>
+      <header class="aa-card aa-controller-dashboard-header"><div class="aa-controller-dashboard-title"><span class="aa-controller-overline">MONITOR OPERACIONAL</span><h1>Monitor ao vivo</h1><p>Acompanhe os atendimentos por status e veja rapidamente o que precisa de atenção.</p><small class="aa-controller-live-last-update">Dados sincronizados às ${dashboardUpdated} · atualização automática a cada minuto</small></div><div class="aa-controller-dashboard-period"><div class="aa-field"><label for="aa-controller-dashboard-from">Data inicial</label><input id="aa-controller-dashboard-from" type="date" value="${controllerPageText(controllerDashboardFrom)}" onchange="aaControllerChangeDashboardPeriod()"></div><div class="aa-field"><label for="aa-controller-dashboard-to">Data final</label><input id="aa-controller-dashboard-to" type="date" value="${controllerPageText(controllerDashboardTo)}" onchange="aaControllerChangeDashboardPeriod()"></div></div></header>
       <section class="aa-card aa-controller-dashboard-filter-card"><div class="aa-controller-dashboard-filters"><div class="aa-field"><label for="aa-controller-dashboard-collaborator">Colaborador</label><select id="aa-controller-dashboard-collaborator" onchange="aaControllerFilterDashboard()"><option value="">Todos os colaboradores</option>${collaboratorSelect}</select></div><div class="aa-controller-dashboard-filter-meta">${records.length} de ${source.length} atendimentos no filtro</div></div></section>
+      ${controllerDashboardOverdueMarkup(records,statusLabels)}
+      ${controllerDashboardSummaryMarkup(records)}
       ${controllerLiveBoardMarkup(records,statusLabels)}
       ${controllerDashboardOperatorHourlyMarkup(records)}
       <section class="aa-controller-dashboard-stats">
