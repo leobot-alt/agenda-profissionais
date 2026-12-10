@@ -1090,7 +1090,7 @@ const LEGACY_PERMISSION_MAP = {
 };
 const RH_TAB_PERMISSION = {
   dashboard:'dashboard_ver', agendas:'agendas_ativas_ver', agendas2:'agendas_desativadas_ver',
-  banco:'banco_ver', historico:'historico_ver', config:'config_ver', ajustes:'ajustes_solicitar', controller:'controller_ver', permissoes:'usuarios_ver', operacoes:'perfis_gerenciar', perfis:'usuarios_ver', portal:'portal_escala_ver', recibos:'dashboard_ver', 'recibos-recebidos':'banco_profissionais_editar', 'diario-lideranca':'dashboard_ver',processos:'processos_ver'
+  banco:'banco_ver', historico:'historico_ver', config:'config_ver', ajustes:'ajustes_solicitar', controller:'controller_ver', permissoes:'usuarios_ver', operacoes:'perfis_gerenciar', perfis:'usuarios_ver', portal:'portal_escala_ver', recibos:'dashboard_ver', 'recibos-recebidos':'banco_profissionais_editar', 'diario-lideranca':'dashboard_ver'
 };
   const REMOVED_PORTAL_PERMISSIONS = new Set(['portal_escala_solicitar']);
   function normalizePermissionKeys(keys){
@@ -2243,9 +2243,10 @@ function aaApplyRHPermissionsUI(){
   document.querySelectorAll('[data-rhtab]').forEach(btn=>{
     const tab = btn.dataset.rhtab;
     const blocked = tab==='dashboard' || tab==='agendas' || tab==='diario-lideranca';
-    const allowed = !blocked && (tab==='diario-lideranca' ? window.__aaIsLeadershipDiaryAdmin() : tab==='controller' ? aaCan('controller_ver') : aaCan(RH_TAB_PERMISSION[tab]));
+    const allowed = !blocked && (tab==='processos' ? rhAuthenticated : (tab==='diario-lideranca' ? window.__aaIsLeadershipDiaryAdmin() : tab==='controller' ? aaCan('controller_ver') : aaCan(RH_TAB_PERMISSION[tab])));
     btn.hidden = blocked;
     btn.style.display = allowed ? '' : 'none';
+    if(tab==='processos' && allowed) btn.removeAttribute('aria-hidden');
   });
   document.querySelectorAll('[data-permission-action]').forEach(el=>{
     el.style.display = aaCan(el.dataset.permissionAction) ? '' : 'none';
@@ -7441,9 +7442,6 @@ if(!window.aaControllerCanImportHours())$("enviarAcompanhamentos").hidden=true;
 (function(){
   'use strict';
   const TABLE='processos_conteudos', BUCKET='processos', MAX_IMAGES=8, MAX_BYTES=5*1024*1024;
-  const originalCan=aaCan;
-  aaCan=function(permission){if(permission==='processos_ver')return rhAuthenticated;return originalCan(permission);};
-  window.__aaCanPermission=permission=>aaCan(permission);
   const state={items:[], editor:null, pendingFiles:[], objectUrls:[], loading:false};
   const client=()=>window.__aaSupabaseClient;
   const portal=()=>window.__aaPortalState||{};
@@ -7536,7 +7534,18 @@ if(!window.aaControllerCanImportHours())$("enviarAcompanhamentos").hidden=true;
   const oldApply=window.aaApplyRHPermissionsUI;
   window.aaApplyRHPermissionsUI=function(){const result=typeof oldApply==='function'?oldApply.apply(this,arguments):undefined;const nav=document.querySelector('[data-rhtab="processos"]');if(nav){nav.hidden=!active();nav.style.display=active()?'':'none';}updatePermissions();return result;};
   const oldSwitch=window.aaSwitchRHTab;
-  window.aaSwitchRHTab=function(tab){if(String(tab)==='processos'&&!active()){alert('Faça login no Painel RH para acessar Processos.');return;}const result=typeof oldSwitch==='function'?oldSwitch.apply(this,arguments):undefined;if(String(tab)==='processos')setTimeout(()=>load(true),0);return result;};
+  window.aaSwitchRHTab=function(tab){
+    if(String(tab)!=='processos')return typeof oldSwitch==='function'?oldSwitch.apply(this,arguments):undefined;
+    if(!active()){alert('Faça login no Painel RH para acessar Processos.');return;}
+    document.querySelectorAll('[data-rhtab]').forEach(button=>button.classList.toggle('active',button.dataset.rhtab==='processos'));
+    document.querySelectorAll('#aa-rh-authed-content .aa-rh-subpanel').forEach(panel=>{panel.hidden=true;panel.style.display='none';});
+    const administration=el('aa-rhtab-controler');if(administration){administration.hidden=true;administration.style.display='none';}
+    const nav=document.querySelector('[data-rhtab="processos"]');if(nav){nav.hidden=false;nav.style.display='';nav.removeAttribute('aria-hidden');}
+    const panel=el('aa-rhtab-processos'),mount=el('aa-rh-page-mount');
+    if(panel){if(mount)mount.appendChild(panel);panel.hidden=false;panel.removeAttribute('aria-hidden');panel.style.display='block';}
+    if(window.location.hash!=='#/painel/processos')window.history.replaceState(null,'','#/painel/processos');
+    setTimeout(()=>load(true),0);
+  };
   updatePermissions();
 })();
 </script>
