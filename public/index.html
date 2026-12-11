@@ -7553,20 +7553,24 @@ if(!window.aaControllerCanImportHours())$("enviarAcompanhamentos").hidden=true;
 })();
 </script>
 
-<script id="aa-collaborator-access-guards">
+<script id="aa-rh-role-access-guards">
 (function(){
-  function isCollaborator(){
-    const profile=window.__aaPortalState?.profile||window.rhCurrentProfile||{};
-    const role=String(profile.perfil||profile.perfilNome||profile.role||profile.tipoPerfil||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
-    return role==='colaborador';
+  function currentProfile(){return window.__aaPortalState?.profile||window.rhCurrentProfile||null;}
+  function normalizeRole(profile){
+    return String(profile?.perfil||profile?.perfilNome||profile?.role||profile?.tipoPerfil||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
   }
+  function isCollaborator(){return normalizeRole(currentProfile())==='colaborador';}
+  function isAdminGeneral(){return normalizeRole(currentProfile())==='administradorgeral';}
+  function receiptRoute(){const parts=String(location.hash||'').replace(/^#\/?/,'').split(/[/?#]/).filter(Boolean).map(part=>part.toLowerCase());return parts[0]==='painel'&&parts[1]==='recibos';}
   window.__aaIsCollaboratorProfile=isCollaborator;
+  window.__aaIsAdminGeneralProfile=isAdminGeneral;
   const previousApply=window.aaApplyRHPermissionsUI;
   window.aaApplyRHPermissionsUI=function(){
     const result=typeof previousApply==='function'?previousApply.apply(this,arguments):undefined;
-    if(isCollaborator()){
+    if(!isAdminGeneral()){
       document.querySelectorAll('[data-rhtab="recibos"]').forEach(button=>{button.hidden=true;button.style.display='none';});
       const panel=document.getElementById('aa-rhtab-recibos');if(panel){panel.hidden=true;panel.style.display='none';}
+      if(currentProfile()&&receiptRoute())fallbackFromReceipt();
     }
     return result;
   };
@@ -7581,13 +7585,12 @@ if(!window.aaControllerCanImportHours())$("enviarAcompanhamentos").hidden=true;
   }
   const previousSwitch=window.aaSwitchRHTab;
   window.aaSwitchRHTab=function(tab){
-    if(isCollaborator()&&String(tab||'')==='recibos'){fallbackFromReceipt();return;}
+    if(String(tab||'')==='recibos'&&currentProfile()&&!isAdminGeneral()){fallbackFromReceipt();return;}
     return typeof previousSwitch==='function'?previousSwitch.apply(this,arguments):undefined;
   };
   const previousRoute=window.aaApplyHashRoute;
   window.aaApplyHashRoute=function(){
-    const parts=String(location.hash||'').replace(/^#\/?/,'').split(/[/?#]/).filter(Boolean).map(part=>part.toLowerCase());
-    if(isCollaborator()&&parts[0]==='painel'&&parts[1]==='recibos'){fallbackFromReceipt();return;}
+    if(receiptRoute()&&currentProfile()&&!isAdminGeneral()){fallbackFromReceipt();return;}
     return typeof previousRoute==='function'?previousRoute.apply(this,arguments):undefined;
   };
 })();
