@@ -5439,7 +5439,7 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
   }
   function controllerPageText(value){return typeof aaHtmlSafe==='function'?aaHtmlSafe(value==null?'':String(value)):String(value==null?'':value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
   let controllerPagesLoaded=false,controllerPagesLoading=null;
-  async function loadControllerPages(force){if(controllerPagesLoaded&&!force)return controllerPages;if(controllerPagesLoading)return controllerPagesLoading;controllerPagesLoading=(async()=>{try{if(!controllerDb?.from)throw new Error('Cliente Supabase indisponível.');const result=await controllerDb.from('controller_subpages').select('id,nome,descricao,criada_em,turno,arquivada,responsavel_auth_id,operacao_key').order('criada_em',{ascending:true});if(result.error)throw result.error;controllerPages=(result.data||[]).map(p=>({id:p.id,nome:p.nome,descricao:p.descricao||'',turno:p.turno||'',arquivada:p.arquivada===true,responsavelAuthId:String(p.responsavel_auth_id||''),operacaoKey:String(p.operacao_key||''),criadaEm:p.criada_em}));controllerPagesLoaded=true;}catch(e){if(!controllerPagesLoaded)controllerPages=[];console.warn('Não foi possível carregar as áreas de acompanhamento do Controller.',e);}return controllerPages;})().finally(()=>{controllerPagesLoading=null;});return controllerPagesLoading;}
+  async function loadControllerPages(force){const collaborator=typeof window.__aaIsCollaboratorProfile==='function'&&window.__aaIsCollaboratorProfile();if(collaborator)await controllerLoadCurrentAuthUser();if(controllerPagesLoaded&&!force)return collaborator?controllerPages.filter(controllerPageAssignedToCurrentUser):controllerPages;if(controllerPagesLoading)return controllerPagesLoading;controllerPagesLoading=(async()=>{try{if(!controllerDb?.from)throw new Error('Cliente Supabase indisponível.');const result=await controllerDb.from('controller_subpages').select('id,nome,descricao,criada_em,turno,arquivada,responsavel_auth_id,operacao_key').order('criada_em',{ascending:true});if(result.error)throw result.error;controllerPages=(result.data||[]).map(p=>({id:p.id,nome:p.nome,descricao:p.descricao||'',turno:p.turno||'',arquivada:p.arquivada===true,responsavelAuthId:String(p.responsavel_auth_id||''),operacaoKey:String(p.operacao_key||''),criadaEm:p.criada_em}));if(collaborator)controllerPages=controllerPages.filter(controllerPageAssignedToCurrentUser);controllerPagesLoaded=true;}catch(e){if(!controllerPagesLoaded)controllerPages=[];console.warn('Não foi possível carregar as áreas de acompanhamento do Controller.',e);}return controllerPages;})().finally(()=>{controllerPagesLoading=null;});return controllerPagesLoading;}
   async function controllerLoadCurrentAuthUser(){
     try{const result=await controllerDb.auth.getUser();if(result.error)throw result.error;controllerCurrentAuthUserId=String(result.data?.user?.id||'');}
     catch(error){controllerCurrentAuthUserId='';console.warn('Não foi possível identificar a conta atual do Controller.',error);}
@@ -5661,7 +5661,7 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
     const previousAlert=document.getElementById('aa-controller-followup-alert');if(previousAlert)previousAlert.remove();
     if(followupGuard&&(controllerLeadershipAdminAllowed()||controllerPageAssignedToCurrentUser(page)))out.insertAdjacentHTML('afterbegin',controllerFollowupAlertMarkup(followupGuard));
   }
-  window.aaControllerOpenPage=async function(id,day){if(!controllerAllowed())return;const targetPage=String(id),targetDay=day||controllerToday();if(targetPage!==controllerActivePageId||targetDay!==controllerSelectedDay){controllerRecordHourFilter='';controllerRecordStatusFilter='';controllerRecordNameSearch='';}controllerSelectedRecordIds.clear();controllerView='subpaginas';controllerActivePageId=targetPage;controllerSelectedDay=targetDay;try{await controllerLoadCurrentAuthUser();await loadControllerStatusConfig();await loadControllerPageRecords(id,controllerSelectedDay);renderControllerPageDetail();controllerStartFollowupRefresh();}catch(e){alert('Não foi possível carregar os atendimentos desta área: '+(e?.message||''));console.error(e);}};
+  window.aaControllerOpenPage=async function(id,day){if(!controllerAllowed())return;const targetPage=String(id),targetDay=day||controllerToday();if(targetPage!==controllerActivePageId||targetDay!==controllerSelectedDay){controllerRecordHourFilter='';controllerRecordStatusFilter='';controllerRecordNameSearch='';}controllerSelectedRecordIds.clear();controllerView='subpaginas';controllerActivePageId=targetPage;controllerSelectedDay=targetDay;try{await controllerLoadCurrentAuthUser();if(typeof window.__aaIsCollaboratorProfile==='function'&&window.__aaIsCollaboratorProfile()){await loadControllerPages();const assigned=controllerPages.some(page=>String(page.id)===targetPage&&controllerPageAssignedToCurrentUser(page));if(!assigned){controllerActivePageId='';alert('Esse acompanhamento não está atribuído à sua conta.');return;}}await loadControllerStatusConfig();await loadControllerPageRecords(id,controllerSelectedDay);renderControllerPageDetail();controllerStartFollowupRefresh();}catch(e){alert('Não foi possível carregar os atendimentos desta área: '+(e?.message||''));console.error(e);}};
   window.aaControllerChangeDay=async function(day){if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!controllerActivePageId)return;await window.aaControllerOpenPage(controllerActivePageId,day);};
   window.aaControllerFilterRecords=function(element){const focusId=element?.id||'',selectionStart=element&&typeof element.selectionStart==='number'?element.selectionStart:null,selectionEnd=element&&typeof element.selectionEnd==='number'?element.selectionEnd:null;controllerRecordHourFilter=document.getElementById('aa-controller-record-hour-filter')?.value||'';controllerRecordStatusFilter=document.getElementById('aa-controller-record-status-filter')?.value||'';controllerRecordNameSearch=document.getElementById('aa-controller-record-name-search')?.value||'';renderControllerPageDetail();if(focusId){const next=document.getElementById(focusId);if(next){next.focus();if(selectionStart!==null&&typeof next.setSelectionRange==='function')next.setSelectionRange(selectionStart,selectionEnd);}}};
   window.aaControllerClearRecordFilters=function(){controllerRecordHourFilter='';controllerRecordStatusFilter='';controllerRecordNameSearch='';renderControllerPageDetail();document.getElementById('aa-controller-record-name-search')?.focus();};
@@ -5995,7 +5995,8 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
     if(!controllerCan('controller_subpaginas_gerenciar'))out.querySelectorAll('.aa-btn-danger').forEach(btn=>btn.style.display='none');
   }
   async function loadControllerDashboardRecords(from,to){
-    if(!controllerDb?.from)throw new Error('Cliente Supabase indisponível.');
+     if(typeof window.__aaIsCollaboratorProfile==='function'&&window.__aaIsCollaboratorProfile())throw new Error('O perfil Colaborador não pode consultar o Monitor ao vivo ou dados globais.');
+     if(!controllerDb?.from)throw new Error('Cliente Supabase indisponível.');
     await loadControllerPages();
     const pageSize=1000,records=[];
     for(let offset=0;;offset+=pageSize){
@@ -6078,7 +6079,7 @@ window.aaPortalSalvarEscala=async function(){if(!E.scale)return alert('Selecione
     return records;
   }
   function controllerViewNav(){
-    const dashboardAllowed=controllerCan('controller_dashboard_ver'),reportAllowed=controllerReportAdminAllowed(),hoursAllowed=controllerLeadershipAdminAllowed()||controllerHoursAllowed(),settingsAllowed=controllerCan('controller_subpaginas_gerenciar');
+    const collaborator=typeof window.__aaIsCollaboratorProfile==='function'&&window.__aaIsCollaboratorProfile(),dashboardAllowed=!collaborator&&controllerCan('controller_dashboard_ver'),reportAllowed=controllerReportAdminAllowed(),hoursAllowed=controllerLeadershipAdminAllowed()||controllerHoursAllowed(),settingsAllowed=controllerCan('controller_subpaginas_gerenciar');
     const tab=(key,label)=>'<button type="button" class="aa-controller-tab '+(controllerView===key?'active':'')+'" aria-current="'+(controllerView===key?'page':'false')+'" onclick="aaControllerSwitchView(\''+key+'\')">'+label+'</button>';
     return '<nav class="aa-controller-nav" aria-label="Navegação do Controller">'+(dashboardAllowed?tab('dashboard','Monitor ao vivo'):'')+tab('subpaginas','Atendimentos por colaborador')+(dashboardAllowed?tab('professional-search','Buscar profissional'):'')+(reportAllowed?tab('report','Relatório por colaborador'):'')+(hoursAllowed?tab('hours','Divisão de horas'):'')+(settingsAllowed?tab('status','Configurar status'):'')+'</nav>';
   }
@@ -7094,7 +7095,7 @@ if(!window.aaControllerCanImportHours())$("enviarAcompanhamentos").hidden=true;
   window.aaControllerApplyHoursFilters=function(){mountControllerHoursTool();};
   window.aaControllerSwitchView=async function(view){
     if(!controllerAllowed())return;
-    if(view==='dashboard'&&!controllerCan('controller_dashboard_ver')){alert('Você não tem permissão para visualizar o painel de acompanhamento.');return;}
+    if((view==='dashboard'||view==='professional-search')&&typeof window.__aaIsCollaboratorProfile==='function'&&window.__aaIsCollaboratorProfile()){alert('O perfil Colaborador não pode acessar o Monitor ao vivo nem a busca global.');return;}if(view==='dashboard'&&!controllerCan('controller_dashboard_ver')){alert('Você não tem permissão para visualizar o painel de acompanhamento.');return;}
     if(view==='professional-search'&&!controllerCan('controller_dashboard_ver')){alert('Você não tem permissão para pesquisar profissionais no Controller.');return;}
     if(view==='report'&&!controllerReportAdminAllowed()){alert('O relatório está disponível somente para Administrador geral.');return;}
     if(view==='hours'&&!(controllerLeadershipAdminAllowed()||controllerHoursAllowed())){alert('A Divisão de horas está disponível somente para ADM, ADM Geral e Gestão.');return;}
@@ -7552,5 +7553,44 @@ if(!window.aaControllerCanImportHours())$("enviarAcompanhamentos").hidden=true;
 })();
 </script>
 
+<script id="aa-collaborator-access-guards">
+(function(){
+  function isCollaborator(){
+    const profile=window.__aaPortalState?.profile||window.rhCurrentProfile||{};
+    const role=String(profile.perfil||profile.perfilNome||profile.role||profile.tipoPerfil||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    return role==='colaborador';
+  }
+  window.__aaIsCollaboratorProfile=isCollaborator;
+  const previousApply=window.aaApplyRHPermissionsUI;
+  window.aaApplyRHPermissionsUI=function(){
+    const result=typeof previousApply==='function'?previousApply.apply(this,arguments):undefined;
+    if(isCollaborator()){
+      document.querySelectorAll('[data-rhtab="recibos"]').forEach(button=>{button.hidden=true;button.style.display='none';});
+      const panel=document.getElementById('aa-rhtab-recibos');if(panel){panel.hidden=true;panel.style.display='none';}
+    }
+    return result;
+  };
+  function fallbackFromReceipt(){
+    const canController=typeof window.__aaCanPermission==='function'&&window.__aaCanPermission('controller_ver');
+    if(canController&&typeof window.aaControllerOpen==='function'){
+      history.replaceState(null,'','#/painel/controller');window.aaControllerOpen();return;
+    }
+    const tab=typeof window.aaFirstAllowedRHTab==='function'?window.aaFirstAllowedRHTab():null;
+    if(tab&&tab!=='recibos'&&typeof window.aaSwitchRHTab==='function'){window.aaSwitchRHTab(tab);return;}
+    history.replaceState(null,'','#/painel');
+  }
+  const previousSwitch=window.aaSwitchRHTab;
+  window.aaSwitchRHTab=function(tab){
+    if(isCollaborator()&&String(tab||'')==='recibos'){fallbackFromReceipt();return;}
+    return typeof previousSwitch==='function'?previousSwitch.apply(this,arguments):undefined;
+  };
+  const previousRoute=window.aaApplyHashRoute;
+  window.aaApplyHashRoute=function(){
+    const parts=String(location.hash||'').replace(/^#\/?/,'').split(/[/?#]/).filter(Boolean).map(part=>part.toLowerCase());
+    if(isCollaborator()&&parts[0]==='painel'&&parts[1]==='recibos'){fallbackFromReceipt();return;}
+    return typeof previousRoute==='function'?previousRoute.apply(this,arguments):undefined;
+  };
+})();
+</script>
 </body>
 </html>
