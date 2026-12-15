@@ -6562,42 +6562,45 @@ window.aaPortalSalvarEscala=async function(){
     const out=document.getElementById('aa-controller-view-subpaginas');
     if(!out)return;
     if(!(controllerLeadershipAdminAllowed()||controllerHoursAllowed())){out.innerHTML=controllerViewNav()+'<div class="aa-error-msg">A Divisão de horas está disponível somente para ADM, ADM Geral e Gestão.</div>';return;}
-    out.innerHTML=controllerViewNav()+`<div class="aa-controller-hours-tool"><h1>Divisor de relatório por operador</h1>
-<p class="sub">Selecione a operação; a divisão considera somente os colaboradores associados a ela.</p>
+    out.innerHTML=controllerViewNav()+`<div class="aa-controller-hours-tool"><h1>Divisão de horas</h1>
+<p class="sub">Configure a equipe e revise as regras. A divisão considera apenas os colaboradores ativos associados à operação selecionada.</p>
 
 <section>
-<h2>Operação do relatório e da divisão</h2>
-<div style="max-width:420px"><label for="operacaoHoras">Operação</label><select id="operacaoHoras"></select></div>
-<div class="hint">A lista vem de Administração → Operações. Cadastre, renomeie ou exclua operações naquela área; aqui você seleciona a operação do arquivo e da divisão.</div>
+<h2>1. Operação</h2>
+<div style="max-width:520px"><label for="operacaoHoras">Qual operação será dividida?</label><select id="operacaoHoras"></select></div>
+<div class="hint">A equipe e as regras são compartilhadas com os outros dispositivos.</div>
 </section>
 
 <section>
-<h2>1. Equipe</h2>
-<div style="display:flex;gap:8px;flex-wrap:wrap">
-<input type="text" id="novo" placeholder="Nome do colaborador" style="flex:1;min-width:160px;width:auto">
-<div class="aa-field" style="min-width:180px"><label for="novoOp">Operação do colaborador</label><select id="novoOp" style="width:auto"></select></div>
-<select id="novoT" style="width:auto"><option value="07">Turno 07h</option><option value="11">Turno 11h (intermediário)</option><option value="14">Turno 14h</option></select>
-<select id="novoF" style="width:auto"><option value="0">Colaborador</option><option value="1">Apoio (cobre pausas)</option></select>
-<input type="text" id="novoPi" placeholder="Pausa: início (11:00)" style="width:150px">
-<input type="text" id="novoPf" placeholder="fim (12:00)" style="width:110px">
-<button id="add">Adicionar</button><button id="carregarEscala" type="button" class="sec">Carregar da escala lançada</button>
+<h2>2. Equipe</h2>
+<div class="aa-hours-add-title">Adicionar colaborador</div>
+<div class="aa-hours-add-grid">
+<label for="novo">Nome do colaborador<input type="text" id="novo" placeholder="Ex.: Ana Souza"></label>
+<label for="novoOp">Operação<select id="novoOp"></select></label>
+<label for="novoT">Turno<select id="novoT"><option value="07">07h</option><option value="11">11h (intermediário)</option><option value="14">14h</option></select></label>
+<label for="novoF">Perfil<select id="novoF"><option value="0">Colaborador</option><option value="1">Apoio (cobre pausas)</option></select></label>
+<div class="aa-hours-break-fields"><label for="novoPi">Início da pausa<input type="text" id="novoPi" placeholder="11:00"></label><label for="novoPf">Fim da pausa<input type="text" id="novoPf" placeholder="12:00"></label></div>
 </div>
+<div class="aa-hours-add-actions"><button id="add">Adicionar à equipe</button><button id="carregarEscala" type="button" class="sec">Importar da escala lançada</button>
+</div>
+<div class="aa-hours-roster-help">Os nomes ficam recolhidos por turno. Selecione um turno para abrir a lista e editar colaboradores.</div>
 <div id="equipe"></div>
 <div id="avEq" class="err"></div>
-<div class="hint">A equipe fica salva junto com o link. Se algum cadastro antigo aparecer como "Sem operação", selecione a operação ao lado do nome. Desmarque quem não estiver trabalhando no dia. Qualquer pessoa pode ser o <b>apoio</b>: basta marcar a caixa "apoio" ao lado do nome (o nome não importa). O apoio não recebe a divisão normal, ele cobre as pausas (almoço ou janta) dos colaboradores do mesmo turno. Informe o início e o fim da pausa de cada pessoa, inclusive do apoio: nesse intervalo nenhum atendimento cai para ela. Quando o apoio está na própria pausa, ou o turno não tem apoio, os atendimentos de quem está em pausa são divididos entre os colaboradores presentes. Para quem vai dar <b>apoio na Poli</b>, marque a caixa "apoio na Poli" e informe o horário: nesse intervalo ela não recebe acompanhamentos, e o que seria dela é dividido entre as outras pessoas ativas do turno (o apoio de pausas não entra nessa divisão). As pausas e o apoio na Poli valem do início até antes do fim (11:00 às 12:00 cobre 11:00 e 11:30).</div>
+<details class="aa-hours-help"><summary>Como funcionam pausas e apoios?</summary><div class="hint">Informe o intervalo de pausa de cada pessoa. Nesse período ela não recebe acompanhamentos. O perfil <b>Apoio</b> cobre pausas de colegas do mesmo turno; o <b>apoio na Poli</b> fica fora da divisão durante o intervalo configurado. Os horários incluem o início e não incluem o fim (11:00–12:00 cobre 11:00 e 11:30).</div></details>
 </section>
 
 <section>
-<h2>2. Relatório</h2>
+<h2>3. Relatório</h2>
 <input type="file" id="arq" accept=".xlsx,.xls,.xlsm,.csv">
 <div id="info" class="hint"></div>
 <div id="err" class="err"></div>
 </section>
 
 <section id="cfg" class="hide">
-<h2>3. Ajustes da divisão</h2>
+<h2>4. Conferir divisão</h2>
 <div style="margin-bottom:10px"><label for="dataArq">Data do arquivo (o nome sai como Controller HH - dia-mês)</label><input type="date" id="dataArq"></div>
 <div class="hint" style="margin:0 0 10px">Colunas usadas (fixas): <b>Agenda</b> = profissional · <b>Hora</b> = horário · <b>Status</b> = status do horário.</div>
+<details class="aa-hours-advanced-rules"><summary>Regras de horário e distribuição</summary>
 <div class="row3">
 <div><label for="sab">Relatório de sábado</label><select id="sab"><option value="0">Não, dia de semana</option><option value="1">Sim, todos no mesmo horário</option></select></div>
 <div><label for="sabini">Sábado: início</label><input type="text" id="sabini" value="07:30"></div>
@@ -6626,7 +6629,8 @@ window.aaPortalSalvarEscala=async function(){
 </div>
 
 </div>
-<div class="hint">Regras já definidas e salvas: quem entra às 07h acompanha os atendimentos até as 14h (até 14:59), quem entra às 14h acompanha das 15h às 23h, e o turno intermediário (11h às 20h) acompanha das 11:00 às 20:59. Nos horários em que dois turnos se sobrepõem (por exemplo, 11h às 14:59), o horário é dividido igualmente entre as pessoas dos dois turnos. Atendimentos fora de todos esses horários vão para a aba "Sem acompanhamento". Em cada horário, os agendamentos são divididos igualmente entre quem acompanha, e os horários sem agendamento (status com Livre, Vago ou Disponível) também são divididos igualmente, à parte. Quando sobra, quem tem menos no total fica com a unidade a mais. Aos sábados, marque "Relatório de sábado": todos trabalham das 07:30 às 13:30, e os atendimentos desse horário são divididos igualmente entre todos os colaboradores marcados na equipe, de todos os turnos.</div>
+<div class="hint">Os horários de atendimento podem se sobrepor entre turnos. Nesses períodos, a divisão é equilibrada entre as pessoas disponíveis. Horários sem responsável vão para “Sem acompanhamento”.</div>
+</details>
 
 
 
@@ -6635,7 +6639,7 @@ window.aaPortalSalvarEscala=async function(){
 </section>
 
 <section id="out" class="hide">
-<h2>4. Resultado</h2>
+<h2>5. Resultado</h2>
 <div id="lista"></div>
 <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button id="todos">Baixar planilha (uma aba por colaborador)</button><button id="enviarAcompanhamentos" type="button">Enviar para Acompanhamentos</button></div>
 <div id="msg" class="hint"></div>
@@ -6670,7 +6674,7 @@ $("arq").addEventListener("change",function(e){
   r.readAsArrayBuffer(f);
 });
 
-var cols=[0,0], confer=[], equipe=[];
+var cols=[0,0], confer=[], equipe=[], expandedHoursShifts={};
 try{equipe=JSON.parse(localStorage.getItem("equipe")||"[]")||[]}catch(e){equipe=[]}
 function opKey(v){return typeof window.aaNormalizeOperationForHours==='function'?window.aaNormalizeOperationForHours(v):String(v||'').trim()}
 function hoursOperations(){return typeof window.aaGetOperationsForHours==='function'?window.aaGetOperationsForHours():[]}
@@ -6681,18 +6685,27 @@ function definirOperacoesPessoa(c,values){var unique=[];(values||[]).map(opKey).
 function pessoaId(c){if(c.auth_user_id)return 'auth:'+String(c.auth_user_id);if(!c.equipeId)c.equipeId='pessoa-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8);return String(c.equipeId)}
 function coberturaConfigurada(c){var cfg=c&&c.cobertura;if(!cfg||cfg.ativa!==true||!cfg.alvo)return false;var reportDate=String($("dataArq")&&$("dataArq").value||new Date().toISOString().slice(0,10));if(cfg.inicio&&reportDate<cfg.inicio)return false;if(cfg.fim&&reportDate>cfg.fim)return false;if(cfg.inicio&&cfg.fim&&cfg.inicio>cfg.fim)return false;return true}
 var savedOperation='';try{savedOperation=opKey(localStorage.getItem('operacaoHoras')||'')}catch(e){}
-var dbDoc=null, ver=0, escrevendo=false, sujo=false;
+var HOURS_TEAM_KEY='db:divisao_horas_equipe', HOURS_CONFIG_KEY='db:divisao_horas_regras';
+var hoursSyncReady=false, hoursSaveTimer=null, hoursTeamSignature='', hoursConfigSignature='', hoursSyncInProgress=false, hoursWriteQueue=Promise.resolve();
 function aviso(t){var e=$("avEq"); if(e)e.textContent=t||""}
-function salvarDb(){
-  if(!dbDoc)return;
-  if(escrevendo){sujo=true;return}
-  escrevendo=true;
-  var p;
-  try{p=dbDoc.set({lista:equipe,ver:ver})}catch(e){escrevendo=false;return}
-  p.then(function(){escrevendo=false;aviso("");if(sujo){sujo=false;salvarDb()}})
-   .catch(function(e){escrevendo=false;sujo=false;aviso("Não consegui salvar essa alteração no link ("+((e&&e.code)||"erro")+"). Ela vale só neste navegador; confira se você está com permissão de edição.")});
+function hoursConfigLer(){var value=cfgLer();value.operacao=savedOperation||'';return value}
+function hoursConfigAplicar(value){if(!value||typeof value!=='object')return;cfgAplicar(value);if(Object.prototype.hasOwnProperty.call(value,'operacao')){savedOperation=opKey(value.operacao);try{localStorage.setItem('operacaoHoras',savedOperation)}catch(e){}}}
+function hoursSaveLocal(){try{localStorage.setItem('equipe',JSON.stringify(equipe));localStorage.setItem('regras2',JSON.stringify(cfgLer()));localStorage.setItem('operacaoHoras',savedOperation||'')}catch(e){}}
+function hoursScheduleSave(){hoursSaveLocal();if(!hoursSyncReady)return;if(hoursSaveTimer)clearTimeout(hoursSaveTimer);hoursSaveTimer=setTimeout(function(){hoursSaveTimer=null;hoursWriteQueue=hoursWriteQueue.then(function(){return hoursWriteShared()}).catch(function(error){aviso('Não foi possível sincronizar Divisão de horas com o servidor. As alterações ficaram neste navegador; confira sua conexão e tente novamente.');console.error('Falha ao salvar Divisão de horas no Supabase.',error)})},300)}
+async function hoursWriteShared(){var client=window.__aaSupabaseClient;if(!client||!client.from)throw new Error('Banco de dados indisponível.');var teamSnapshot=JSON.stringify(equipe),configSnapshot=JSON.stringify(hoursConfigLer());await Promise.all([cloudSet(HOURS_TEAM_KEY,teamSnapshot),cloudSet(HOURS_CONFIG_KEY,configSnapshot)]);hoursTeamSignature=teamSnapshot;hoursConfigSignature=configSnapshot;aviso('Equipe e configurações salvas e sincronizadas.')}
+function gravar(){hoursScheduleSave()}
+async function hoursReadRemote(key){var client=window.__aaSupabaseClient;if(!client||!client.from)throw new Error('Banco de dados indisponível.');var result=await client.from('app_kv').select('value').eq('key',key).maybeSingle();if(result.error)throw result.error;return result.data||null}
+function hoursRemoteValue(row){var value=row&&row.value;if(typeof value==='string'){try{return JSON.parse(value)}catch(e){return null}}return value}
+async function hoursRefreshShared(initial){
+  if(hoursSyncInProgress)return;hoursSyncInProgress=true;
+  try{
+    var rows=await Promise.all([hoursReadRemote(HOURS_TEAM_KEY),hoursReadRemote(HOURS_CONFIG_KEY)]),teamRow=rows[0],configRow=rows[1],teamValue=hoursRemoteValue(teamRow),configValue=hoursRemoteValue(configRow);
+    if(teamRow&&Array.isArray(teamValue)&&(initial||JSON.stringify(teamValue)!==hoursTeamSignature)){equipe=teamValue;hoursTeamSignature=JSON.stringify(teamValue);try{localStorage.setItem('equipe',JSON.stringify(equipe))}catch(e){};desenhar()}
+    if(configRow&&configValue&&typeof configValue==='object'&&(initial||JSON.stringify(configValue)!==hoursConfigSignature)){hoursConfigAplicar(configValue);hoursConfigSignature=JSON.stringify(configValue);try{localStorage.setItem('regras2',JSON.stringify(cfgLer()))}catch(e){};atualizarSeletoresOperacao(savedOperation);desenhar()}
+    if(initial){hoursSyncReady=true;if(!teamRow||!configRow)hoursScheduleSave();aviso('Divisão de horas sincronizada com o servidor.')}
+  }catch(error){if(initial)hoursSyncReady=false;aviso('Não foi possível carregar a equipe/configurações compartilhadas. Verifique a conexão e recarregue antes de fazer alterações.');console.error('Falha ao carregar Divisão de horas do Supabase.',error)}
+  finally{hoursSyncInProgress=false}
 }
-function gravar(){ver=Date.now();try{localStorage.setItem("equipe",JSON.stringify(equipe))}catch(e){} salvarDb()}
 function operacaoSelecionada(){return opKey($("operacaoHoras")&&$("operacaoHoras").value||'')}
 function ativos(t){
   var op=operacaoSelecionada(),base=equipe.filter(function(c){return c.turno===t&&c.ativo}),team=base.filter(function(c){return pessoaOperacoes(c).indexOf(op)>=0});
@@ -6723,9 +6736,10 @@ function desenhar(){
   ["07","11","14"].forEach(function(t){
     var lista=equipe.filter(function(c){return c.turno===t});
     if(!lista.length)return;
-    var tt=document.createElement("div");tt.className="aa-hours-shift-heading";tt.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:18px 0 8px;padding:10px 13px;border-left:4px solid #7354C8;border-radius:8px;background:#F5F2FB;color:#433568;font-weight:750";
-    var count=lista.filter(function(c){return c.ativo}).length;tt.innerHTML="<span>Turno das "+t+"h</span><span style=\"font-size:12px;color:#776E89;font-weight:600\">"+count+" ativo(s) · "+lista.length+" cadastrado(s)</span>";
-    box.appendChild(tt);
+    var group=document.createElement("details");group.className="aa-hours-shift-group";group.open=expandedHoursShifts[t]===true;
+    var tt=document.createElement("summary");tt.className="aa-hours-shift-heading";tt.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;padding:11px 13px;border-left:4px solid #7354C8;border-radius:8px;background:#F5F2FB;color:#433568;font-weight:750";
+    var count=lista.filter(function(c){return c.ativo}).length, linked=lista.filter(function(c){return c.ativo&&pessoaOperacoes(c).indexOf(operacaoSelecionada())>=0}).length;tt.innerHTML="<span>Turno das "+t+"h</span><span style=\"font-size:12px;color:#776E89;font-weight:600\">"+count+" ativo(s) · "+linked+" na operação · "+lista.length+" cadastrado(s)</span>";
+    group.appendChild(tt);group.addEventListener("toggle",function(){expandedHoursShifts[t]=group.open});box.appendChild(group);
     lista.forEach(function(c){
       var d=document.createElement("article");d.className="aa-hours-person-card";d.style.cssText="display:flex;flex-direction:column;gap:12px;margin:0 0 9px;padding:14px 15px;border:1px solid #E4E0EC;border-radius:11px;background:#fff;box-shadow:0 2px 7px rgba(35,28,57,.04)";
       var head=document.createElement("div");head.style.cssText="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap";
@@ -6737,13 +6751,16 @@ function desenhar(){
       var x=document.createElement("button");x.className="sec";x.textContent="Remover";
       x.addEventListener("click",function(){equipe.splice(equipe.indexOf(c),1);gravar();desenhar()});
       x.style.cssText="padding:6px 10px;border-radius:7px";head.appendChild(l);head.appendChild(x);d.appendChild(head);
+      var personDetails=document.createElement("details");personDetails.className="aa-hours-person-details";
+      var personSummary=document.createElement("summary");personSummary.textContent="Configurar operações, pausas e apoios · "+pessoaOperacoes(c).length+" operação(ões) · pausa "+(c.pi||"—")+"–"+(c.pf||"—");personDetails.appendChild(personSummary);
+      var personBody=document.createElement("div");personBody.className="aa-hours-person-body";
       var opsBox=document.createElement("div");opsBox.style.cssText="padding:10px 11px;border-radius:8px;background:#F8F7FB";
       var opsTitle=document.createElement("div");opsTitle.textContent="Operações desta pessoa — marque todas as aplicáveis";opsTitle.style.cssText="margin-bottom:8px;color:#666078;font-size:12px;font-weight:700";opsBox.appendChild(opsTitle);
       var opsList=document.createElement("div");opsList.style.cssText="display:flex;flex-wrap:wrap;gap:7px";
       var assigned=pessoaOperacoes(c),available=hoursOperations();
       if(!available.length){var noOps=document.createElement("span");noOps.textContent="Nenhuma operação disponível. Confira Administração → Operações.";noOps.style.cssText="font-size:12px;color:#8A8395";opsList.appendChild(noOps)}
       available.forEach(function(operation){var chip=document.createElement("label");chip.style.cssText="display:inline-flex;align-items:center;gap:6px;margin:0;padding:6px 9px;border:1px solid "+(assigned.indexOf(operation.key)>=0?"#B9A8E6":"#DDD9E5")+";border-radius:999px;background:"+(assigned.indexOf(operation.key)>=0?"#EEE9FA":"#fff")+";color:#433568;font-size:12px;font-weight:600;cursor:pointer";var check=document.createElement("input");check.type="checkbox";check.checked=assigned.indexOf(operation.key)>=0;check.style.margin=0;check.addEventListener("change",function(){var next=pessoaOperacoes(c);if(check.checked)next.push(operation.key);else next=next.filter(function(key){return key!==operation.key});definirOperacoesPessoa(c,next);gravar();desenhar()});chip.appendChild(check);chip.appendChild(document.createTextNode(operation.nome));opsList.appendChild(chip)});
-      opsBox.appendChild(opsList);d.appendChild(opsBox);
+      opsBox.appendChild(opsList);personBody.appendChild(opsBox);
       var coverageBox=document.createElement("div");coverageBox.style.cssText="padding:10px 11px;border:1px solid #E8DDBB;border-radius:8px;background:#FFFCF3";
       var coverage= c.cobertura||{},coverageToggle=document.createElement("label");coverageToggle.style.cssText="display:flex;align-items:center;gap:7px;margin:0;color:#665020;font-size:12px;font-weight:700;cursor:pointer";
       var coverageCheck=document.createElement("input");coverageCheck.type="checkbox";coverageCheck.checked=coverage.ativa===true;coverageCheck.addEventListener("change",function(){c.cobertura=c.cobertura||{tipo:'pessoa',alvo:'',inicio:'',fim:''};c.cobertura.ativa=coverageCheck.checked;gravar();desenhar()});
@@ -6761,7 +6778,7 @@ function desenhar(){
         [["inicio","Vigência a partir de"],["fim","Vigência até"]].forEach(function(pair){var dateField=document.createElement("label");dateField.style.cssText="display:flex;flex-direction:column;gap:4px;min-width:145px;margin:0;color:#5E5A50;font-size:11px;font-weight:700";dateField.appendChild(document.createTextNode(pair[1]));var dateInput=document.createElement("input");dateInput.type="date";dateInput.value=coverage[pair[0]]||'';dateInput.style.cssText="min-height:36px;padding:6px 8px;border:1px solid #DED7C7;border-radius:7px;background:#fff";dateInput.addEventListener("change",function(){c.cobertura[pair[0]]=dateInput.value;gravar()});dateField.appendChild(dateInput);coverageControls.appendChild(dateField)});
         var coverageHint=document.createElement("small");coverageHint.style.cssText="flex:1 1 100%;color:#7C7157;font-size:11px;line-height:1.45";coverageHint.textContent=coverage.tipo==='operacao'?'A cobertura só é aplicada durante as pausas/almoços cadastrados para as pessoas dessa operação. Fora desses horários, a divisão normal permanece.':'A cobertura só é aplicada durante a pausa/almoço cadastrada para a pessoa escolhida. Fora desse horário, a divisão normal permanece. Configure o intervalo de pausa dessa pessoa para que a cobertura seja considerada.';coverageControls.appendChild(coverageHint);coverageBox.appendChild(coverageControls);
       }
-      d.appendChild(coverageBox);
+      personBody.appendChild(coverageBox);
       var settings=document.createElement("div");settings.style.cssText="display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;padding-top:2px";
       var lap=document.createElement("label");lap.style.cssText="display:flex;align-items:center;gap:6px;font-size:12px;margin:0;white-space:nowrap;color:#4E5668";
       var cap=document.createElement("input");cap.type="checkbox";cap.checked=!!c.apoio;
@@ -6774,7 +6791,7 @@ function desenhar(){
         [["pi","11:00"],["pf","12:00"]].forEach(function(k,ix){
           if(ix)pz.appendChild(document.createTextNode("às"));
           var inp=document.createElement("input");inp.type="text";inp.placeholder=k[1];inp.value=c[k[0]]||"";inp.setAttribute("aria-label",(ix?"Fim":"Início")+" da pausa de "+c.nome);inp.style.cssText="width:75px;padding:6px 7px;border:1px solid #DCD8E5;border-radius:6px";
-          inp.addEventListener("change",function(){c[k[0]]=inp.value.trim();gravar()});
+          inp.addEventListener("change",function(){c[k[0]]=inp.value.trim();personSummary.textContent="Configurar operações, pausas e apoios · "+pessoaOperacoes(c).length+" operação(ões) · pausa "+(c.pi||"—")+"–"+(c.pf||"—");gravar()});
           pz.appendChild(inp);
         });
         settings.appendChild(pz);
@@ -6795,7 +6812,7 @@ function desenhar(){
         });
         settings.appendChild(pp);
       }
-      d.appendChild(settings);box.appendChild(d);
+      personBody.appendChild(settings);personDetails.appendChild(personBody);d.appendChild(personDetails);group.appendChild(d);
     });
   });
 }
@@ -6810,7 +6827,7 @@ function adicionar(){
   $("novo").value="";$("novoPi").value="";$("novoPf").value="";$("novo").focus();
 }
 $("add").addEventListener("click",adicionar);
-$("operacaoHoras").addEventListener('change',function(){savedOperation=operacaoSelecionada();$("novoOp").value=savedOperation;try{localStorage.setItem('operacaoHoras',savedOperation)}catch(e){};$("out").classList.add('hide');$("cfg").classList.add('hide');if(header.length)$("cfg").classList.remove('hide');desenhar()});
+$("operacaoHoras").addEventListener('change',function(){savedOperation=operacaoSelecionada();$("novoOp").value=savedOperation;try{localStorage.setItem('operacaoHoras',savedOperation)}catch(e){};hoursScheduleSave();$("out").classList.add('hide');$("cfg").classList.add('hide');if(header.length)$("cfg").classList.remove('hide');desenhar()});
 $("novo").addEventListener("keydown",function(e){if(e.key==="Enter")adicionar()});
 async function carregarEquipeDaEscala(){
   var avisoEl=$("avEq"), button=$("carregarEscala");
@@ -6847,31 +6864,14 @@ async function carregarEquipeDaEscala(){
 }
 $("carregarEscala").addEventListener("click",carregarEquipeDaEscala);
 atualizarSeletoresOperacao();desenhar();
-Promise.resolve(typeof window.aaLoadOperationsForHours==='function'?window.aaLoadOperationsForHours():null).then(function(){if(!$("operacaoHoras"))return;if(savedOperation&&!hoursOperations().some(function(op){return op.key===savedOperation}))savedOperation='';atualizarSeletoresOperacao(savedOperation||operacaoSelecionada());desenhar();if(!equipe.length)carregarEquipeDaEscala()}).catch(function(){if(!equipe.length)carregarEquipeDaEscala()});
-try{if(window.claude&&claude.use)claude.use("db").then(function(db){
-  if(!db)return; dbDoc=db.doc("config/equipe");
-  dbDoc.onSnapshot(function(snap){
-    var d=snap.exists?snap.data():null;
-    if(d&&Array.isArray(d.lista)){
-      if((d.ver||0)>=ver){equipe=d.lista;ver=d.ver||ver;try{localStorage.setItem("equipe",JSON.stringify(equipe))}catch(e){}desenhar()}
-    }
-    else if(equipe.length){gravar()}
-  },function(e){aviso("Não consegui ler a equipe salva no link ("+((e&&e.code)||"erro")+").")});
-}).catch(function(){})}catch(e){}
-var CFG=["mfim","tini","tfim","iini","ifim","sabini","sabfim","modo","manter"], cfgDoc=null;
+Promise.resolve(typeof window.aaLoadOperationsForHours==='function'?window.aaLoadOperationsForHours():null).then(function(){if(!$('operacaoHoras'))return;if(savedOperation&&!hoursOperations().some(function(op){return op.key===savedOperation}))savedOperation='';atualizarSeletoresOperacao(savedOperation||operacaoSelecionada());desenhar()}).catch(function(){});
+var CFG=["mfim","tini","tfim","iini","ifim","sabini","sabfim","modo","manter"];
 function cfgLer(){var o={};CFG.forEach(function(i){o[i]=$(i).value});return o}
 function cfgAplicar(o){if(o)CFG.forEach(function(i){if(o[i]!==undefined)$(i).value=o[i]})}
-function cfgGravar(){var o=cfgLer();try{localStorage.setItem("regras2",JSON.stringify(o))}catch(e){} if(cfgDoc){try{cfgDoc.set({v:o}).catch(function(){})}catch(e){}}}
+function cfgGravar(){hoursScheduleSave()}
 try{cfgAplicar(JSON.parse(localStorage.getItem("regras2")||"null"))}catch(e){}
 CFG.forEach(function(i){$(i).addEventListener("change",cfgGravar)});
-try{if(window.claude&&claude.use)claude.use("db").then(function(db){
-  if(!db)return; cfgDoc=db.doc("config/regras2");
-  cfgDoc.onSnapshot(function(snap){
-    var d=snap.exists?snap.data():null;
-    if(d&&d.v){cfgAplicar(d.v);try{localStorage.setItem("regras2",JSON.stringify(d.v))}catch(e){}}
-    else cfgGravar();
-  },function(){});
-}).catch(function(){})}catch(e){}
+hoursRefreshShared(true).then(function(){if(hoursSyncReady&&!equipe.length)carregarEquipeDaEscala();if(!hoursSyncReady)return;setInterval(function(){hoursRefreshShared(false)},15000);document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')hoursRefreshShared(false)})});
 function hora(v){
   var t=String(v).trim().toLowerCase(), m=t.match(/(\d{1,2})\s*(?::|h)\s*(\d{2})?/);
   if(!m) return null;
@@ -7362,6 +7362,38 @@ if(!window.aaControllerCanImportHours())$("enviarAcompanhamentos").hidden=true;
 .aa-controller-hours-tool .hide{display:none}
 .aa-controller-hours-tool .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 @media(max-width:560px){.aa-controller-hours-tool .row3{grid-template-columns:1fr}}.aa-controller-auto-refresh{display:block;margin-top:5px;color:#16815A;font-size:11px;font-weight:700}</style>
+<style id="aa-controller-hours-configuration-ux">
+.aa-controller-hours-tool{max-width:1120px;padding:22px 18px 48px}
+.aa-controller-hours-tool section{padding:20px 22px;border-radius:15px}
+.aa-controller-hours-tool h2{font-size:.9rem;color:#50466e;letter-spacing:.07em}
+.aa-hours-add-title{margin:0 0 10px;color:#36314a;font-weight:750}
+.aa-hours-add-grid{display:grid;grid-template-columns:repeat(4,minmax(135px,1fr));gap:12px;align-items:end}
+.aa-hours-add-grid>label,.aa-hours-break-fields>label{margin:0;color:#504b62;font-size:.78rem;font-weight:700}
+.aa-hours-add-grid>label input,.aa-hours-add-grid>label select,.aa-hours-break-fields input{margin-top:5px;font-size:.9rem}
+.aa-hours-break-fields{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(130px,190px));gap:12px}
+.aa-hours-add-actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:14px 0 6px}
+.aa-hours-person-details,.aa-hours-help,.aa-hours-advanced-rules{margin-top:11px;border:1px solid #e7e3f0;border-radius:10px;background:#fbfaff}
+.aa-hours-person-details>summary,.aa-hours-help>summary,.aa-hours-advanced-rules>summary{padding:10px 12px;color:#51447c;font-size:.84rem;font-weight:750;cursor:pointer;list-style-position:inside}
+.aa-hours-person-details[open]>summary,.aa-hours-help[open]>summary,.aa-hours-advanced-rules[open]>summary{border-bottom:1px solid #e7e3f0}
+.aa-hours-person-body{display:grid;gap:10px;padding:11px}
+.aa-hours-person-body>div{margin:0!important}
+.aa-hours-roster-help{margin:12px 0 2px;color:#716b83;font-size:.82rem}
+.aa-hours-shift-group{margin:10px 0;border:1px solid #e3deef;border-radius:11px;background:#fff;overflow:hidden}
+.aa-hours-shift-heading{cursor:pointer;list-style:none}
+.aa-hours-shift-heading::-webkit-details-marker{display:none}
+.aa-hours-shift-heading::after{content:"▸";margin-left:8px;color:#7354C8;font-size:1.1rem}
+.aa-hours-shift-group[open]>.aa-hours-shift-heading::after{content:"▾"}
+.aa-hours-shift-group[open]>.aa-hours-shift-heading{border-radius:8px 8px 0 0!important}
+.aa-hours-shift-group>article{margin:9px 10px!important;box-shadow:none!important}
+.aa-hours-advanced-rules{padding:0 12px 12px}
+.aa-hours-advanced-rules>summary{margin:0 -12px}
+.aa-hours-advanced-rules .hint{line-height:1.55}
+.aa-hours-help{padding:0 12px}
+.aa-hours-help>summary{margin:0 -12px}
+.aa-hours-help .hint{margin:0;padding:0 0 12px;line-height:1.55}
+@media(max-width:760px){.aa-hours-add-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.aa-controller-hours-tool{padding:14px 8px 32px}.aa-controller-hours-tool section{padding:15px 13px}.aa-hours-add-grid{grid-template-columns:1fr}.aa-hours-break-fields{grid-template-columns:1fr 1fr}.aa-hours-add-actions>button{width:100%}}
+</style>
 <script id="aa-operational-report-routing">
 (function(){
   const originalSwitch=window.aaSwitchRHTab;
