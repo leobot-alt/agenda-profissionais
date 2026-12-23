@@ -1263,6 +1263,24 @@ async function loadRHUsers(){
   allRHUsers.sort((a,b)=>String(a.username||'').localeCompare(String(b.username||''),'pt-BR'));
   dataLoadState.rhusers=true;
 }
+async function loadRHUserAccessProfile(username){
+  const normalized=String(username||'').trim().toLowerCase();
+  if(!normalized)return null;
+  try{
+    const result=await supabase.from('usuarios_rh').select('id,username,perfil,operacao,permissions,ativo,removido').eq('username',normalized).maybeSingle();
+    if(result.error)throw result.error;
+    const row=result.data;
+    if(!row)return null;
+    return {id:String(row.id||''),username:String(row.username||'').trim().toLowerCase(),perfil:normalizePerfil(row.perfil),operacao:normalizeOperacao(row.operacao),permissions:normalizePermissionKeys(Array.isArray(row.permissions)?row.permissions:[]),ativo:row.ativo!==false,removido:row.removido===true};
+  }catch(tableError){
+    console.warn('Tabela usuarios_rh indisponivel; usando compatibilidade app_kv para conferir o acesso.',tableError);
+    const res=await cloudGet('db:rhusers',true),legacy=res&&res.value?JSON.parse(res.value):[];
+    if(!Array.isArray(legacy))throw new Error('Dados de usuarios RH invalidos no Supabase.');
+    const profile=legacy.find(user=>String(user&&user.username||'').trim().toLowerCase()===normalized);
+    if(!profile)return null;
+    return {...profile,username:normalized,perfil:normalizePerfil(profile.perfil),operacao:normalizeOperacao(profile.operacao),permissions:normalizePermissionKeys(profile.permissions||[]),ativo:profile.ativo!==false,removido:profile.removido===true};
+  }
+}
 window.__aaGetControllerAssigneeUsers=function(){
   if(typeof window.__aaCanPermission!=='function'||!window.__aaCanPermission('controller_ver'))return [];
   return (Array.isArray(allRHUsers)?allRHUsers:[]).filter(user=>user&&String(user.auth_user_id||'').trim()).map(user=>({auth_user_id:String(user.auth_user_id||''),nomeCompleto:String(user.nomeCompleto||user.nome||'').trim(),username:String(user.username||'').trim(),permissions:Array.isArray(user.permissions)?user.permissions:[],ativo:user.ativo!==false,removido:user.removido===true}));
@@ -2192,8 +2210,10 @@ window.aaRHLogin = async function(){
 async function aaCheckCurrentUserAccess(){
   if(!rhAuthenticated || !rhCurrentUser || String(rhCurrentUser).toLowerCase()===(window.__AA_ADMIN_EMAIL || 'adm@adm.com')) return true;
   try{
-    await loadRHUsers();
-    const current=allRHUsers.find(u=>String(u.username||'').toLowerCase()===String(rhCurrentUser).toLowerCase());
+    const accessProfile=await loadRHUserAccessProfile(rhCurrentUser);
+    const cachedProfile=allRHUsers.find(u=>String(u.username||'').toLowerCase()===String(rhCurrentUser).toLowerCase());
+    const current=accessProfile?{...(cachedProfile||{}),...accessProfile}:null;
+    if(accessProfile&&cachedProfile)Object.assign(cachedProfile,accessProfile);
     if(!current || current.removido || current.ativo===false || !perfilAtivo(current.perfil)){ alert('Seu usuário foi desativado, removido ou está vinculado a um perfil inativo. O acesso ao painel será encerrado.'); await aaRHLogout(); return false; }
     const anterior=JSON.stringify(rhCurrentPermissions);
     rhCurrentProfile=current;
@@ -6403,7 +6423,7 @@ window.aaPortalSalvarEscala=async function(){
     const error=controllerLeadershipRefreshError?'<div class="aa-error-msg">'+controllerPageText(controllerLeadershipRefreshError)+'</div>':'';
     const info='<div class="aa-controller-leadership-note">“Agendados” e “Disponíveis” contam o status original recebido da planilha. “Pendentes”, “Em andamento” e “Finalizados” usam a categoria do status atual no Controller. O turno é identificado pelo horário inicial cadastrado (07h = manhã; 14h = tarde).</div>';
     out.innerHTML=controllerViewNav()+`<section class="aa-controller-dashboard aa-controller-leadership">
-      <header class="aa-card aa-controller-dashboard-header"><div class="aa-controller-dashboard-title"><span class="aa-controller-overline">VISÃO RESTRITA À LIDERANÇA</span><h1>Acompanhamento da liderança</h1><p>Acompanhe os registros de um dia, horário e turno sem alterar a dashboard geral.</p></div><div class="aa-controller-leadership-live"><div><strong>Atualização automática a cada 10 segundos</strong><span>Última atualização: ${controllerPageText(lastUpdated)}</span></div><button type="button" class="aa-btn aa-btn-secondary aa-btn-sm" onclick="aaControllerRefreshLeadership(false)" ${controllerLeadershipRefreshing?'disabled':''}>Atualizar agora</button></div></header>
+      <header class="aa-card aa-controller-dashboard-header"><div class="aa-controller-dashboard-title"><span class="aa-controller-overline">VISÃO RESTRITA À LIDERANÇA</span><h1>Acompanhamento da liderança</h1><p>Acompanhe os registros de um dia, horário e turno sem alterar a dashboard geral.</p></div><div class="aa-controller-leadership-live"><div><strong>Atualização automática a cada 60 segundos</strong><span>Última atualização: ${controllerPageText(lastUpdated)}</span></div><button type="button" class="aa-btn aa-btn-secondary aa-btn-sm" onclick="aaControllerRefreshLeadership(false)" ${controllerLeadershipRefreshing?'disabled':''}>Atualizar agora</button></div></header>
       <section class="aa-card aa-controller-dashboard-filter-card"><div class="aa-controller-leadership-filters"><div class="aa-field"><label for="aa-controller-leadership-date">Dia</label><input id="aa-controller-leadership-date" type="date" value="${controllerPageText(controllerLeadershipDate)}" onchange="aaControllerChangeLeadershipFilter('date')"></div><div class="aa-field"><label for="aa-controller-leadership-shift">Turno</label><select id="aa-controller-leadership-shift" onchange="aaControllerChangeLeadershipFilter('shift')">${shiftOptions}</select></div><div class="aa-field"><label for="aa-controller-leadership-hour">Horário</label><select id="aa-controller-leadership-hour" onchange="aaControllerChangeLeadershipFilter('hour')">${hourOptions}</select></div><div class="aa-controller-dashboard-filter-meta">${records.length} de ${controllerLeadershipRecords.length} atendimento(s) no recorte</div></div></section>
       ${error}
       <section class="aa-card aa-controller-dashboard-table-card aa-controller-dashboard-wide"><header class="aa-controller-section-heading"><div><span class="aa-controller-overline">RESPONSÁVEIS</span><h2>Acompanhamento por colaborador e operação</h2><p>Compare o volume e o andamento por turno e operação.</p></div></header><div class="aa-table-scroll aa-controller-dashboard-table-scroll"><table class="aa-compact-table aa-controller-dashboard-table aa-controller-leadership-table"><thead><tr><th>Colaborador</th><th>Operação</th><th>Turno cadastrado</th><th>Total</th><th>Agendados</th><th>Pendentes</th><th>Em andamento</th><th>Finalizados</th></tr></thead><tbody>${collaboratorTable}</tbody></table></div></section>
