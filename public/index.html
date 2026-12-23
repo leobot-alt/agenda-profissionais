@@ -1263,6 +1263,24 @@ async function loadRHUsers(){
   allRHUsers.sort((a,b)=>String(a.username||'').localeCompare(String(b.username||''),'pt-BR'));
   dataLoadState.rhusers=true;
 }
+async function loadRHUserAccessProfile(username){
+  const normalized=String(username||'').trim().toLowerCase();
+  if(!normalized)return null;
+  try{
+    const result=await supabase.from('usuarios_rh').select('id,username,perfil,operacao,permissions,ativo,removido').eq('username',normalized).maybeSingle();
+    if(result.error)throw result.error;
+    const row=result.data;
+    if(!row)return null;
+    return {id:String(row.id||''),username:String(row.username||'').trim().toLowerCase(),perfil:normalizePerfil(row.perfil),operacao:normalizeOperacao(row.operacao),permissions:normalizePermissionKeys(Array.isArray(row.permissions)?row.permissions:[]),ativo:row.ativo!==false,removido:row.removido===true};
+  }catch(tableError){
+    console.warn('Tabela usuarios_rh indisponivel; usando compatibilidade app_kv para conferir o acesso.',tableError);
+    const res=await cloudGet('db:rhusers',true),legacy=res&&res.value?JSON.parse(res.value):[];
+    if(!Array.isArray(legacy))throw new Error('Dados de usuarios RH invalidos no Supabase.');
+    const profile=legacy.find(user=>String(user&&user.username||'').trim().toLowerCase()===normalized);
+    if(!profile)return null;
+    return {...profile,username:normalized,perfil:normalizePerfil(profile.perfil),operacao:normalizeOperacao(profile.operacao),permissions:normalizePermissionKeys(profile.permissions||[]),ativo:profile.ativo!==false,removido:profile.removido===true};
+  }
+}
 window.__aaGetControllerAssigneeUsers=function(){
   if(typeof window.__aaCanPermission!=='function'||!window.__aaCanPermission('controller_ver'))return [];
   return (Array.isArray(allRHUsers)?allRHUsers:[]).filter(user=>user&&String(user.auth_user_id||'').trim()).map(user=>({auth_user_id:String(user.auth_user_id||''),nomeCompleto:String(user.nomeCompleto||user.nome||'').trim(),username:String(user.username||'').trim(),permissions:Array.isArray(user.permissions)?user.permissions:[],ativo:user.ativo!==false,removido:user.removido===true}));
@@ -2192,8 +2210,10 @@ window.aaRHLogin = async function(){
 async function aaCheckCurrentUserAccess(){
   if(!rhAuthenticated || !rhCurrentUser || String(rhCurrentUser).toLowerCase()===(window.__AA_ADMIN_EMAIL || 'adm@adm.com')) return true;
   try{
-    await loadRHUsers();
-    const current=allRHUsers.find(u=>String(u.username||'').toLowerCase()===String(rhCurrentUser).toLowerCase());
+    const accessProfile=await loadRHUserAccessProfile(rhCurrentUser);
+    const cachedProfile=allRHUsers.find(u=>String(u.username||'').toLowerCase()===String(rhCurrentUser).toLowerCase());
+    const current=accessProfile?{...(cachedProfile||{}),...accessProfile}:null;
+    if(accessProfile&&cachedProfile)Object.assign(cachedProfile,accessProfile);
     if(!current || current.removido || current.ativo===false || !perfilAtivo(current.perfil)){ alert('Seu usuário foi desativado, removido ou está vinculado a um perfil inativo. O acesso ao painel será encerrado.'); await aaRHLogout(); return false; }
     const anterior=JSON.stringify(rhCurrentPermissions);
     rhCurrentProfile=current;
@@ -4409,7 +4429,7 @@ const aaOriginalRenderDashboard=window.aaRenderDashboard;window.aaRenderDashboar
     ajusteAutoRefreshInterval=setInterval(async function(){
       const ajustesVisiveis=!!document.getElementById('aa-rhtab-ajustes')?.offsetParent;
       const dashboardVisivel=!!document.getElementById('aa-rhtab-dashboard')?.offsetParent;
-      if(!rhAuthenticated || (!ajustesVisiveis && !dashboardVisivel)) return;
+      if(!rhAuthenticated || document.visibilityState!=='visible' || (!ajustesVisiveis && !dashboardVisivel)) return;
       const before=JSON.stringify(allAjusteSolicitacoes||[]);
       try{ await loadAjusteSolicitacoes(); }catch(error){ console.warn('Atualização automática dos ajustes falhou.',error); return; }
       if(JSON.stringify(allAjusteSolicitacoes||[])!==before){
@@ -4417,7 +4437,7 @@ const aaOriginalRenderDashboard=window.aaRenderDashboard;window.aaRenderDashboar
         const dashboard=document.getElementById('aa-rhtab-dashboard');
         if(dashboard && dashboard.offsetParent && typeof window.aaRenderDashboard==='function') window.aaRenderDashboard().catch(()=>{});
       }
-    },10000);
+    },60000);
   }
   window.aaRenderAjustes=async function(){
     try{ await Promise.all([loadOperacoes(),loadProfissionais(),loadAjusteSolicitacoes()]); }
@@ -6403,7 +6423,7 @@ window.aaPortalSalvarEscala=async function(){
     const error=controllerLeadershipRefreshError?'<div class="aa-error-msg">'+controllerPageText(controllerLeadershipRefreshError)+'</div>':'';
     const info='<div class="aa-controller-leadership-note">“Agendados” e “Disponíveis” contam o status original recebido da planilha. “Pendentes”, “Em andamento” e “Finalizados” usam a categoria do status atual no Controller. O turno é identificado pelo horário inicial cadastrado (07h = manhã; 14h = tarde).</div>';
     out.innerHTML=controllerViewNav()+`<section class="aa-controller-dashboard aa-controller-leadership">
-      <header class="aa-card aa-controller-dashboard-header"><div class="aa-controller-dashboard-title"><span class="aa-controller-overline">VISÃO RESTRITA À LIDERANÇA</span><h1>Acompanhamento da liderança</h1><p>Acompanhe os registros de um dia, horário e turno sem alterar a dashboard geral.</p></div><div class="aa-controller-leadership-live"><div><strong>Atualização automática a cada 10 segundos</strong><span>Última atualização: ${controllerPageText(lastUpdated)}</span></div><button type="button" class="aa-btn aa-btn-secondary aa-btn-sm" onclick="aaControllerRefreshLeadership(false)" ${controllerLeadershipRefreshing?'disabled':''}>Atualizar agora</button></div></header>
+      <header class="aa-card aa-controller-dashboard-header"><div class="aa-controller-dashboard-title"><span class="aa-controller-overline">VISÃO RESTRITA À LIDERANÇA</span><h1>Acompanhamento da liderança</h1><p>Acompanhe os registros de um dia, horário e turno sem alterar a dashboard geral.</p></div><div class="aa-controller-leadership-live"><div><strong>Atualização automática a cada 60 segundos</strong><span>Última atualização: ${controllerPageText(lastUpdated)}</span></div><button type="button" class="aa-btn aa-btn-secondary aa-btn-sm" onclick="aaControllerRefreshLeadership(false)" ${controllerLeadershipRefreshing?'disabled':''}>Atualizar agora</button></div></header>
       <section class="aa-card aa-controller-dashboard-filter-card"><div class="aa-controller-leadership-filters"><div class="aa-field"><label for="aa-controller-leadership-date">Dia</label><input id="aa-controller-leadership-date" type="date" value="${controllerPageText(controllerLeadershipDate)}" onchange="aaControllerChangeLeadershipFilter('date')"></div><div class="aa-field"><label for="aa-controller-leadership-shift">Turno</label><select id="aa-controller-leadership-shift" onchange="aaControllerChangeLeadershipFilter('shift')">${shiftOptions}</select></div><div class="aa-field"><label for="aa-controller-leadership-hour">Horário</label><select id="aa-controller-leadership-hour" onchange="aaControllerChangeLeadershipFilter('hour')">${hourOptions}</select></div><div class="aa-controller-dashboard-filter-meta">${records.length} de ${controllerLeadershipRecords.length} atendimento(s) no recorte</div></div></section>
       ${error}
       <section class="aa-card aa-controller-dashboard-table-card aa-controller-dashboard-wide"><header class="aa-controller-section-heading"><div><span class="aa-controller-overline">RESPONSÁVEIS</span><h2>Acompanhamento por colaborador e operação</h2><p>Compare o volume e o andamento por turno e operação.</p></div></header><div class="aa-table-scroll aa-controller-dashboard-table-scroll"><table class="aa-compact-table aa-controller-dashboard-table aa-controller-leadership-table"><thead><tr><th>Colaborador</th><th>Operação</th><th>Turno cadastrado</th><th>Total</th><th>Agendados</th><th>Pendentes</th><th>Em andamento</th><th>Finalizados</th></tr></thead><tbody>${collaboratorTable}</tbody></table></div></section>
@@ -6419,7 +6439,7 @@ window.aaPortalSalvarEscala=async function(){
   window.aaControllerRefreshDashboard=async function(silent){if(!controllerAllowed()||!controllerCan('controller_dashboard_ver')||controllerView!=='dashboard'||controllerDashboardRefreshing)return;controllerDashboardRefreshing=true;try{controllerDashboardRecords=await loadControllerDashboardRecords(controllerDashboardFrom,controllerDashboardTo);controllerDashboardLastUpdated=new Date().toISOString();if(controllerView==='dashboard')renderControllerDashboard();}catch(error){console.warn('Não foi possível atualizar o Monitor ao vivo.',error);if(!silent)alert('Não foi possível atualizar o Monitor ao vivo. Tente novamente.');}finally{controllerDashboardRefreshing=false;const button=document.querySelector('.aa-controller-live-refresh');if(button){button.disabled=false;button.textContent='Atualizar agora';}}};
   function controllerStopLeadershipRefresh(){if(controllerLeadershipRefreshTimer){clearInterval(controllerLeadershipRefreshTimer);controllerLeadershipRefreshTimer=null;}}
   function controllerLeadershipPanelVisible(){const panel=document.getElementById('aa-rhtab-controller');return !!panel&&!panel.hidden&&panel.style.display!=='none'&&(!panel.getClientRects||panel.getClientRects().length>0);}
-  function controllerStartLeadershipRefresh(){controllerStopLeadershipRefresh();controllerLeadershipRefreshTimer=setInterval(()=>{if(controllerView==='leadership'&&document.visibilityState==='visible'&&controllerLeadershipPanelVisible())window.aaControllerRefreshLeadership(true);},10000);}
+  function controllerStartLeadershipRefresh(){controllerStopLeadershipRefresh();controllerLeadershipRefreshTimer=setInterval(()=>{if(controllerView==='leadership'&&document.visibilityState==='visible'&&controllerLeadershipPanelVisible())window.aaControllerRefreshLeadership(true);},60000);}
   const CONTROLLER_STATUS_CATEGORIES=[['pendente','Pendente'],['em_andamento','Em andamento'],['finalizado','Finalizado']];
   function controllerStatusCategoryOptions(selected){return CONTROLLER_STATUS_CATEGORIES.map(([value,label])=>'<option value="'+value+'" '+(value===selected?'selected':'')+'>'+label+'</option>').join('');}
   function controllerStatusCodeFromLabel(label){return String(label||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60);}
@@ -6872,7 +6892,7 @@ function cfgAplicar(o){if(o)CFG.forEach(function(i){if(o[i]!==undefined)$(i).val
 function cfgGravar(){hoursScheduleSave()}
 try{cfgAplicar(JSON.parse(localStorage.getItem("regras2")||"null"))}catch(e){}
 CFG.forEach(function(i){$(i).addEventListener("change",cfgGravar)});
-hoursRefreshShared(true).then(function(){if(hoursSyncReady&&!equipe.length)carregarEquipeDaEscala();if(!hoursSyncReady)return;setInterval(function(){hoursRefreshShared(false)},15000);document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')hoursRefreshShared(false)})});
+hoursRefreshShared(true).then(function(){if(hoursSyncReady&&!equipe.length)carregarEquipeDaEscala();if(!hoursSyncReady)return;setInterval(function(){if(document.visibilityState==='visible')hoursRefreshShared(false)},60000);document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')hoursRefreshShared(false)})});
 function hora(v){
   var t=String(v).trim().toLowerCase(), m=t.match(/(\d{1,2})\s*(?::|h)\s*(\d{2})?/);
   if(!m) return null;
@@ -7328,7 +7348,7 @@ if(!window.aaControllerCanImportHours())$("enviarAcompanhamentos").hidden=true;
   const syncSticky=()=>{const nav=document.querySelector('.aa-rh-sidebar-nav'),root=document.getElementById('aa-rh-authed-content');if(nav&&root)root.style.setProperty('--aa-presence-top',(14+nav.offsetHeight+8)+'px');};
   window.addEventListener('resize',syncSticky);setTimeout(syncSticky,0);
   const oldApply=window.aaApplyRHPermissionsUI;if(typeof oldApply==='function')window.aaApplyRHPermissionsUI=function(){const result=oldApply.apply(this,arguments);setTimeout(refresh,0);return result;};
-  loadFilter();timer=setInterval(refresh,10000);setTimeout(refresh,1200);window.addEventListener('beforeunload',()=>{clearInterval(timer);});
+  loadFilter();timer=setInterval(()=>{if(document.visibilityState==='visible')refresh();},60000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh();});setTimeout(refresh,1200);window.addEventListener('beforeunload',()=>{clearInterval(timer);});
 })();
 </script><style id="aa-controller-live-board-styles">.aa-controller-live-last-update{display:block;margin-top:8px;color:#16815A;font-weight:800}.aa-controller-live-board{margin:16px 0;padding:18px;border:1px solid #D9D0F2;background:#FCFBFF}.aa-controller-live-connection{color:#16815A;font-size:11px;font-weight:900;white-space:nowrap}.aa-controller-live-columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.aa-controller-live-column{min-width:0;border:1px solid #E5E0EF;border-radius:12px;background:#fff;overflow:hidden}.aa-controller-live-column>header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 13px;border-bottom:1px solid #EEEAF5}.aa-controller-live-column>header h3{margin:0;color:#2D3850;font-size:14px}.aa-controller-live-column>header small{display:block;margin-top:3px;color:#8992A2;font-size:10px}.aa-controller-live-column>header>strong{min-width:28px;padding:5px 8px;border-radius:999px;background:#F0EBFC;color:#4B32A8;text-align:center}.aa-controller-live-column--pendente{border-top:3px solid #E2A52A}.aa-controller-live-column--em_andamento{border-top:3px solid #3B82C4}.aa-controller-live-column--finalizado{border-top:3px solid #25A36F}.aa-controller-live-list{display:flex;flex-direction:column;gap:7px;max-height:360px;overflow:auto;padding:9px}.aa-controller-live-item{padding:9px 10px;border:1px solid #ECE8F5;border-radius:9px;background:#FAF9FD}.aa-controller-live-item-head{display:flex;justify-content:space-between;gap:8px;margin-bottom:5px}.aa-controller-live-item-head strong{color:#2F75B5;font-size:14px}.aa-controller-live-item-head span{color:#5B43A6;font-size:10px;font-weight:900;text-align:right}.aa-controller-live-item>b{display:block;color:#303B50;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.aa-controller-live-item small{display:block;margin-top:3px;color:#747F90;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.aa-controller-live-item .aa-controller-live-updated{color:#9299A5}.aa-controller-live-empty{padding:22px 8px;color:#9299A5;font-size:11px;text-align:center}@media(max-width:860px){.aa-controller-live-columns{grid-template-columns:1fr}.aa-controller-live-list{max-height:260px}}</style>
 <style id="aa-controller-live-shift-styles">.aa-controller-live-shift{margin-top:16px;padding:13px;border:1px solid #E5E0EF;border-radius:12px;background:#fff}.aa-controller-live-shift-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:11px}.aa-controller-live-shift-head h3{margin:0;color:#352275;font-size:16px}.aa-controller-live-shift-head p{margin:4px 0 0;color:#7A8492;font-size:11px}.aa-controller-live-shift-head>strong{padding:5px 9px;border-radius:999px;background:#F0EBFC;color:#4B32A8;font-size:11px;white-space:nowrap}.aa-controller-live-shift .aa-controller-live-columns{margin-top:0}.aa-controller-live-shift .aa-controller-live-column{background:#FCFBFF}@media(max-width:640px){.aa-controller-live-shift-head{flex-direction:column}.aa-controller-live-shift-head>strong{align-self:flex-start}}</style>
