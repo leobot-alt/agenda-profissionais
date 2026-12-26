@@ -6958,8 +6958,8 @@ function dividirTudo(linhas,m,t,o){
     var pI=minu(e.pi), pF=minu(e.pf);
     return {nome:e.nome,equipeId:pessoaId(e),cobrePessoaIds:Array.isArray(e._cobrePessoaIds)?e._cobrePessoaIds:[],cobreOperacao:!!e._cobreOperacao,coberturaResultado:e._coberturaResultado||'',shift:sh,apoio:!!e.apoio,turno:o.sab?"sáb":sh+"h",
       ini:o.sab?o.sabini:(sh==="07"?-1:(sh==="11"?o.iini:o.tini)),fim:o.sab?o.sabfim:(sh==="07"?o.mfim:(sh==="11"?o.ifim:o.tfim)),
-      pIni:(pI!==null&&pF!==null&&pF>pI)?pI:null,pFim:pF,pI:e.pi,pF:e.pf,
-      poIni:(e.po&&minu(e.poi)!==null&&minu(e.pof)!==null&&minu(e.pof)>minu(e.poi))?minu(e.poi):null,poFim:minu(e.pof),
+      pIni:(!o.sab&&pI!==null&&pF!==null&&pF>pI)?pI:null,pFim:pF,pI:e.pi,pF:e.pf,
+      poIni:(!o.sab&&e.po&&minu(e.poi)!==null&&minu(e.pof)!==null&&minu(e.pof)>minu(e.poi))?minu(e.poi):null,poFim:minu(e.pof),
       linhas:[],tot:0,ta:0,tl:0,prefs:{}};
   }
   m.forEach(function(e){colabs.push(criar(e,"07"))});
@@ -6997,7 +6997,7 @@ function dividirTudo(linhas,m,t,o){
     var dentro=colabs.filter(function(c){return S.k>=c.ini&&S.k<=c.fim});
     function emP(c){return c.pIni!==null&&S.k>=c.pIni&&S.k<c.pFim}
     function emPoli(c){return c.poIni!==null&&S.k>=c.poIni&&S.k<c.poFim}
-    var elig=dentro.filter(function(c){return !c.apoio&&!emPoli(c)}), ap=dentro.filter(function(c){return (c.apoio||c.cobreOperacao||(c.cobrePessoaIds&&c.cobrePessoaIds.length))&&!emP(c)&&!emPoli(c)});
+    var elig=dentro.filter(function(c){return !c.apoio&&!emPoli(c)}), ap=o.sab?[]:dentro.filter(function(c){return (c.apoio||c.cobreOperacao||(c.cobrePessoaIds&&c.cobrePessoaIds.length))&&!emP(c)&&!emPoli(c)});
     if(!elig.length){fora=fora.concat(S.l);return}
     if(!ap.length){
       var presentes=elig.filter(function(c){return !emP(c)});
@@ -7034,7 +7034,8 @@ $("go").addEventListener("click",function(){
   if(iProf<0||iHora<0||iStat<0){$("err").textContent="Anexe o relatório primeiro.";return}
   cols=[iProf,iHora]; scolv=iStat; acol=-1;
   function mi(id,d){var h=hora($(id).value);return h===null?d:Math.round(h*60)}
-  var o={mfim:mi("mfim",899),tini:mi("tini",900),tfim:mi("tfim",1439),manter:$("manter").value==="1",modo:$("modo").value,sab:$("sab").value==="1",sabini:mi("sabini",450),sabfim:mi("sabfim",810),iini:mi("iini",660),ifim:mi("ifim",1259),mid:ativos("11")}; ultimoSab=o.sab;
+  var selectedDate=$("dataArq").value,selectedDateDay=selectedDate?new Date(selectedDate+"T12:00:00").getDay():-1;
+  var o={mfim:mi("mfim",899),tini:mi("tini",900),tfim:mi("tfim",1439),manter:$("manter").value==="1",modo:$("modo").value,sab:selectedDateDay===6,sabini:mi("sabini",450),sabfim:mi("sabfim",810),iini:mi("iini",660),ifim:mi("ifim",1259),mid:ativos("11")}; ultimoSab=o.sab; $("sab").value=o.sab?"1":"0";
   var r=dividirTudo(rows,m,t,o);
   partes=r.colabs.map(function(c){return {nome:c.nome,turno:c.turno,apoio:c.apoio,linhas:c.linhas}});
   if(r.fora.length) partes.push({nome:"Sem acompanhamento",linhas:r.fora});
@@ -7142,7 +7143,7 @@ $("enviarAcompanhamentos").addEventListener("click",function(){
   window.aaControllerImportHoursDirect(wb,$("dataArq").value,operacaoSelecionada());
 });
 if(!window.aaControllerCanImportHours())$("enviarAcompanhamentos").hidden=true;
-(function(){var n=new Date();$("dataArq").value=n.getFullYear()+"-"+("0"+(n.getMonth()+1)).slice(-2)+"-"+("0"+n.getDate()).slice(-2)})();
+(function(){var n=new Date();$("dataArq").value=n.getFullYear()+"-"+("0"+(n.getMonth()+1)).slice(-2)+"-"+("0"+n.getDate()).slice(-2);$("sab").value=n.getDay()===6?"1":"0";$("sab").disabled=true;$("dataArq").addEventListener("change",function(){var value=$("dataArq").value,day=value?new Date(value+"T12:00:00").getDay():-1;$("sab").value=day===6?"1":"0"})})();
 
     })();
     controllerHoursToolMounted=true;
